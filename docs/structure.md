@@ -99,8 +99,15 @@ For the era-boundary column details, use the `faers-schema-eras` skill.
 - `dbt/` — dbt-duckdb project (copy `profiles.example.yml` to `profiles.yml`)
   - `models/staging/` — typed FAERS tables + RxNav JSON
   - `models/intermediate/` — drug identity resolution, drug–reaction pairs, contingency
-  - `models/marts/` — star schema, `mart_prr`, `mart_ror`, `mart_signals`,
-    `mart_pair_quarters`
+  - `models/staging/{faers,rxnav}/` — one staging model per source table
+  - `models/intermediate/drug_identity/` — drugname → RxNorm ingredient identity
+  - `models/intermediate/events/` — case demographics, drug-reaction pairs, 2x2 contingency
+  - `models/marts/` — star schema: `fct_adverse_events`, `dim_drug`, `dim_reaction`,
+    `dim_demographics`
+  - `models/serving/` — tables the API and Power BI read: `srv_drug`, `srv_signals`,
+    `srv_pair_quarters`
+  - `_archive/` — retired models (PRR/ROR marts, `dim_outcome`, unused staging);
+    outside `model-paths`, so dbt ignores it
   - `macros/`, `seeds/` (biologic split map), `tests/`, `analyses/` (sizing queries)
 - `src/api/` — FastAPI app (`main.py`), Jinja `templates/`, `static/` (CSS, dbt docs; the docs file is untracked, see Deploy)
 - `docs/` — `decisions/` (ADRs), `mess_log.md`, `star_schema.md`, this file
