@@ -1,4 +1,3 @@
-{{ config(materialized='table') }}
 -- IMPORTANT: separate doses per drug will be merged into one via group by
 
 with drug_reaction_pairs as (

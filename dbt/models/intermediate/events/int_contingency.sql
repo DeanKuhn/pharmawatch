@@ -1,5 +1,3 @@
-{{ config(materialized='table') }}
-
 with pair_counts as (
 
 	select

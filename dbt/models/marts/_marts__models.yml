@@ -1,0 +1,109 @@
+version: 2
+
+models:
+  - name: dim_drug
+    description: "Drug dimension. One row per identity_key from int_prod_ai_identity (matched and unmatched only)."
+    columns:
+      - name: drug_key
+        description: "Surrogate key (hash of identity_key)"
+        tests:
+          - unique
+          - not_null
+      - name: identity_key
+        description: "Sorted, '|'-joined ingredient identities"
+        tests:
+          - not_null
+          - unique
+      - name: drug_label
+        description: "Display name: the prod_ai_resolved string with the most drug rows for this identity"
+        tests:
+          - not_null
+      - name: status
+        description: "unmatched if any contributing string has a local-fallback piece, else matched"
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['matched', 'unmatched']
+      - name: n_ingredients
+        description: "Number of ingredient identities in the set"
+
+  - name: dim_reaction
+    description: "Reaction dimension. One row per unique MedDRA Preferred Term."
+    columns:
+      - name: reaction_key
+        description: "Surrogate key (hash of reaction_pt)"
+        tests:
+          - unique
+          - not_null
+      - name: reaction_pt
+        description: "MedDRA Preferred Term for the adverse reaction"
+        tests:
+          - not_null
+          - unique
+
+  - name: dim_demographics
+    description: "Demographics dimension. One row per unique (age_group, sex, reporter_country) combination."
+    columns:
+      - name: demographics_key
+        description: "Surrogate key (hash of age_group + sex + reporter_country)"
+        tests:
+          - unique
+          - not_null
+      - name: age_group
+        description: "Age bucket: 0-17, 18-44, 45-64, 65+, or Unknown"
+      - name: sex
+        description: "Normalized sex: Male, Female, or Unknown"
+      - name: reporter_country
+        description: "Two-letter country code of the reporter"
+
+  - name: fct_adverse_events
+    description: "Fact table. Grain: one row per (case, drug, reaction) triple for primary suspect drugs. Surrogate FKs to all dimensions, outcome boolean flags pre-aggregated to avoid grain multiplication, plus degenerate dimensions (identity_key, reaction_pt). drug_key and identity_key are null for PS drugs with no identity."
+    columns:
+      - name: primaryid
+        description: "Case identifier"
+        tests:
+          - not_null
+      - name: drug_key
+        description: "FK to dim_drug; null when the PS drug has no identity"
+        tests:
+          - relationships:
+              arguments:
+                to: ref('dim_drug')
+                field: drug_key
+      - name: reaction_key
+        description: "FK to dim_reaction"
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_reaction')
+                field: reaction_key
+      - name: demographics_key
+        description: "FK to dim_demographics"
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_demographics')
+                field: demographics_key
+      - name: identity_key
+        description: "Degenerate dimension: drug identity"
+      - name: reaction_pt
+        description: "Degenerate dimension: MedDRA Preferred Term"
+      - name: event_dt
+        description: "Date the adverse event occurred"
+      - name: has_death
+        description: "1 if case outcome includes death, else 0"
+      - name: has_hospitalization
+        description: "1 if case outcome includes hospitalization, else 0"
+      - name: has_life_threatening
+        description: "1 if case outcome includes life-threatening, else 0"
+      - name: has_disability
+        description: "1 if case outcome includes disability, else 0"
+      - name: has_congenital_anomaly
+        description: "1 if case outcome includes congenital anomaly, else 0"
+      - name: has_required_intervention
+        description: "1 if case outcome includes required intervention, else 0"
+      - name: has_other_outcome
+        description: "1 if case outcome includes other/unspecified outcome, else 0"

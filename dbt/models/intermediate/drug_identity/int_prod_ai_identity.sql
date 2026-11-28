@@ -1,5 +1,3 @@
-{{ config(materialized='table') }}
-
 with by_ai as (
 
   select

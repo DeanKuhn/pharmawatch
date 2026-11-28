@@ -1,0 +1,114 @@
+version: 2
+
+models:
+  - name: srv_drug
+    description: "Drug list for the app and Power BI: dim_drug plus n_signals from srv_signals. One row per identity_key."
+    tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('dim_drug')
+    columns:
+      - name: drug_key
+        description: "Surrogate key (hash of identity_key), from dim_drug"
+        tests:
+          - unique
+          - not_null
+      - name: identity_key
+        description: "Sorted, '|'-joined ingredient identities"
+        tests:
+          - not_null
+          - unique
+      - name: drug_label
+        description: "Display name, from dim_drug"
+        tests:
+          - not_null
+      - name: status
+        description: "matched or unmatched, from dim_drug"
+      - name: n_ingredients
+        description: "Number of ingredient identities in the set"
+      - name: n_signals
+        description: "Number of reactions with ic025 > 0 for this drug; 0 if never a primary suspect"
+        tests:
+          - not_null
+
+  - name: srv_pair_quarters
+    description: "Cases per drug-reaction pair per quarter, for the pair-detail time chart and srv_signals' peak quarter. Sparse: quarters with no cases have no row, so charts must fill gaps with 0. Quarters for a pair sum to srv_signals.a."
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['identity_key', 'reaction_pt', 'report_quarter']
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "n_cases_nolw <= n_cases"
+    columns:
+      - name: identity_key
+        description: "Drug identity (join to srv_drug for the label)"
+        tests:
+          - not_null
+      - name: reaction_pt
+        description: "MedDRA Preferred Term"
+        tests:
+          - not_null
+      - name: report_quarter
+        description: "First day of the quarter FDA received the case: coalesce(init_fda_dt, fda_dt)"
+        tests:
+          - not_null
+      - name: n_cases
+        description: "Distinct cases for this pair in this quarter"
+      - name: n_cases_nolw
+        description: "n_cases excluding lawyer-reported cases (occp_cod = 'LW')"
+
+  - name: srv_signals
+    description: "BCPNN information component (IC) with +0.5 shrinkage, ranked by IC025 (decision 013), plus stimulated-reporting caveat columns (C2). One row per int_contingency pair, unfiltered: shrinkage handles small a. _nolw columns recompute the full 2x2 table without lawyer-reported cases (occp_cod = 'LW')."
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ['identity_key', 'reaction_pt']
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('int_contingency')
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "ic025 <= ic and ic025_nolw <= ic_nolw"
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "a_nolw <= a and peak_quarter_n <= a"
+    columns:
+      - name: identity_key
+        description: "Drug identity (join to srv_drug for the label)"
+        tests:
+          - not_null
+      - name: reaction_pt
+        description: "MedDRA Preferred Term"
+        tests:
+          - not_null
+      - name: expected
+        description: "Expected count under independence: (a+b)(a+c)/n"
+      - name: ic
+        description: "log2((a + 0.5) / (expected + 0.5)). > 0 means reported more often than expected."
+        tests:
+          - not_null
+      - name: ic025
+        description: "Lower 95% credibility bound of IC (Norén closed-form approximation). Signal criterion: ic025 > 0. Ranking column."
+        tests:
+          - not_null
+      - name: ic_nolw
+        description: "IC with lawyer-reported cases removed from all four cells and n"
+        tests:
+          - not_null
+      - name: ic025_nolw
+        description: "IC025 with lawyer-reported cases removed. A signal that drops below 0 here is litigation-driven."
+        tests:
+          - not_null
+      - name: pct_lw
+        description: "Share of the pair's a cases that are lawyer-reported, (a - a_nolw) / a"
+        tests:
+          - not_null
+      - name: peak_quarter
+        description: "Quarter (by init_fda_dt, falling back to fda_dt) holding the most of the pair's cases"
+      - name: peak_quarter_n
+        description: "Cases in peak_quarter. Not null proves every pair found its quarter counts."
+        tests:
+          - not_null
+      - name: peak_quarter_share
+        description: "peak_quarter_n / a. Bursty reporting flag; trivially high when a is small, so read it only above a minimum a."

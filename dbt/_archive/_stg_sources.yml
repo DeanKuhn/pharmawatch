@@ -1,0 +1,44 @@
+version: 2
+
+sources:
+  - name: faers
+    description: "FDA Adverse Event Reporting System (FAERS) — deduped Parquet files from the PharmaWatch pipeline."
+    meta:
+      # default is local, with var use_r2 is r2
+      external_location: "{% if var('use_r2', false) %}https://pub-2ac3f030bdbe43bdac000ac58c79ba86.r2.dev/faers/canonical/{name}.parquet{% else %}../data/deduped/{name}.parquet{% endif %}"
+    tables:
+      - name: ther
+        description: "Therapy dates per drug-case pair"
+        columns:
+          - name: primaryid
+            description: "Case identifier"
+          - name: start_dt
+            description: "Therapy start date"
+          - name: end_dt
+            description: "Therapy end date"
+      - name: indi
+        description: "Drug indications — what each drug was prescribed for"
+        columns:
+          - name: primaryid
+            description: "Case identifier"
+          - name: indi_pt
+            description: "MedDRA Preferred Term for the indication"
+      - name: rpsr
+        description: "Report sources — who submitted the report"
+        columns:
+          - name: primaryid
+            description: "Case identifier"
+          - name: rpsr_cod
+            description: "Report source code"
+  - name: rxnav
+    description: "RxNav REST responses stored as JSON, one file per request (read-only). RxNorm version 08-Sep-2026."
+    meta:
+      external_location: "read_json('../data/json/rxnav/{name}/*.json', union_by_name = true)"
+    tables:
+      - name: properties
+        description: "rxcui/<rxcui>/properties.json — one file per rxcui returned by the rxcui lookup."
+        columns:
+          - name: rxcui
+            description: "RxNorm concept id requested"
+          - name: response
+            description: "properties.{rxcui, name, tty, ...}"

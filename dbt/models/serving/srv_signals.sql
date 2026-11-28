@@ -31,7 +31,7 @@ peak as (
     n_cases as peak_quarter_n,
     report_quarter as peak_quarter
 
-  from {{ ref('mart_pair_quarters') }}
+  from {{ ref('srv_pair_quarters') }}
 
   qualify row_number() over(
     partition by identity_key, reaction_pt

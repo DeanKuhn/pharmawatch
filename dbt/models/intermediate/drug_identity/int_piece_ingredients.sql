@@ -1,5 +1,3 @@
-{{ config(materialized='table') }}
-
 with seed_map as (
 
   select * from {{ ref('biologic_split_map') }}
