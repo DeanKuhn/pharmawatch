@@ -10,4 +10,4 @@
 
 **Consequences:** 10,552 pieces, ~20 min per pass. Responses land once as raw JSON in `data/json/rxnav/` (write-once, hard rule 1), each with its RxNorm version (first pass: 08-Sep-2026). Fetch: `scripts/rxnav_fetch_rxcui.py`, `scripts/rxnav_fetch_related.py`.
 
-**Amended (2026-10-02):** lookups use `search=0` on salt-stripped pieces, not `search=2` (see 008).
+**Amended (2026-10-02):** lookups use `search=0` on salt-stripped pieces, not `search=2` (see 008). Not yet built: deferred to v1.1 per 013; landed pass-1 data is `search=2`.

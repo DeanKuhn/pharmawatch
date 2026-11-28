@@ -11,7 +11,7 @@ Data quality issues discovered in FAERS/openFDA. Updated as we find them.
 
 - DEMO, DRUG, REAC, OUTC, THER, RPSR tables have one extra `$`-delimited field per data row than the header declares (always empty, after a trailing `$`).
 - INDI has the same defect but it's invisible when the last declared column is non-empty.
-- Not present from 2012q4 onward. `parse.py` uses `truncate_ragged_lines=True`; `_log_ragged_lines` logs mismatches before read.
+- Not present from 2012q4 onward. `parse.py` uses `truncate_ragged_lines=True`; `parse_table` logs a warning if the pattern shows up from 2013q1 on.
 
 ### Column layout changed at 2014q3 (independent of filename rename)
 
@@ -40,18 +40,18 @@ Data quality issues discovered in FAERS/openFDA. Updated as we find them.
 
 - `DRUG11Q2.TXT` line 322967: two complete DRUG records concatenated (missing `\r\n` between them). 25 fields against 12-column header.
 - First record has 12 fields, second has 13 (trailing blank). Not a clean 2×12 multiple.
-- Only occurrence in this quarter. Fix: `_split_merged_records` in `parse.py` — consumes header-sized chunks, allows trailing-field pattern on last chunk.
+- Only occurrence in this quarter. Fix: `_handle_edge_cases` in `parse.py` (first step) — consumes header-sized chunks, allows trailing-field pattern on last chunk.
 
 ### 2012q1: embedded `$` inside a DEMO field
 
 - Case `8129732`'s `MFR_NUM` contains a literal `$` (`JP-CUBIST-$E2B0000000182`), indistinguishable from delimiter.
 - Generic auto-repair fails: 13 of 22 merge positions pass validation — too ambiguous.
-- Fix: `KNOWN_EMBEDDED_DELIMITER_FIXES` in `parse.py`, keyed by `(quarter, table, case_id)`. Rejoins the two fields using fullwidth dollar sign (U+FF04) as placeholder. Applied only after `_split_merged_records` returns None; re-validated before use.
+- Fix: `KNOWN_FIXES` in `parse.py`, keyed by `(quarter, table, case_id)`. Rejoins the two fields using fullwidth dollar sign (U+FF04) as placeholder. Applied in `_handle_edge_cases` only when splitting merged records doesn't apply.
 
 ### 2017q4: bare `\n` line endings
 
 - Every table in this quarter uses `\n` only (0 `\r` bytes). All earlier quarters use `\r\n`.
-- The `\r\n` pairing check in `_check_ragged_lines` is only meaningful when `\r` bytes exist. Fix: skip pairing check when `raw.count(b"\r") == 0`.
+- The `\r\n` pairing check at the top of `parse_table` is only meaningful when `\r` bytes exist. Fix: skip pairing check when `raw.count(b"\r") == 0`.
 
 ### Partial-precision dates
 
@@ -104,20 +104,20 @@ Data quality issues discovered in FAERS/openFDA. Updated as we find them.
 
 - Primaryids: `4265290, 4274589, 4276661, 4281791, 4283275, 4297346, 4322505` (earliest quarters).
 - `PARTITION BY caseid` grouped all 7 into one partition (NULL = NULL is NULL). Survivor couldn't rejoin DEMO via `(caseid, primaryid)` match — orphaned child rows.
-- Fix: `keep_relation` excludes NULL-caseid rows and logs them. No case identity = cannot deduplicate or match against retractions.
+- Fix: `clean.py` drops NULL-caseid DEMO rows (`caseid IS NOT NULL`) and logs the count. No case identity = cannot deduplicate or match against retractions.
 
 ### 4 primaryids with conflicting DEMO rows
 
 - Primaryids `86164432`, `86344932`, `87894352`, `86320702` (all 2012q4) each have two DEMO rows differing in exactly one column (`mfr_sndr` in three, `sex` in one).
 - Not duplicates `.unique()` can catch — genuinely conflicting field values under the same primaryid.
-- Fix: `_resolve_conflicting_primaryid_rows` keeps the row with fewer nulls. Applied to DEMO only (child tables legitimately have multiple rows per primaryid).
+- Fix: the `__conflict_rank` step in `dedup()` keeps the row with fewer nulls. Applied to DEMO only (child tables legitimately have multiple rows per primaryid).
 
 ### 94 genuine caseid/caseversion ties + 60 shared-primaryid conflicts
 
 - **94 ties:** different primaryids, same caseid, same max caseversion. 86 are same-quarter, all from legacy era (2004q1/2008q1/2012q3). 8 are cross-quarter, 5 on the 2012q3→2012q4 identity cutover.
-- Resolution: `_pick_richest` — sum child-table row counts, then non-null DEMO field count, then `min(primaryid)` as final deterministic tiebreak.
+- Resolution: `tie_winners` step in `dedup._build_keep_list` — sum child-table row counts, then non-null DEMO field count, then `min(primaryid)` as final deterministic tiebreak.
 - **2,075 primaryids** appear under 2+ caseids. When such a primaryid wins for one case, a primaryid-only join leaks its row under the other case. Fix: keep relation carries `(caseid, primaryid)` pair; DEMO matches on both. Child tables still match on primaryid alone (pre-2013 tables lack caseid).
-- **60 primaryids** win max-caseversion for two different caseids simultaneously. Both can't survive without breaking primaryid as identity key. `_resolve_conflicting_primaryid_rows` collapses on primaryid, dropping 60 cases (0.0003%). Logged at WARNING.
+- **60 primaryids** win max-caseversion for two different caseids simultaneously. Both can't survive without breaking primaryid as identity key. The `__conflict_rank` step in `dedup()` collapses on primaryid, dropping 60 cases (0.0003%). Logged at WARNING.
 
 ### `drug_seq` is not unique within a case
 

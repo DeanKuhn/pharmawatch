@@ -19,10 +19,13 @@ in plain English (RAG).
 ```
 openFDA API + FAERS quarterly extracts
   -> raw Parquet zone (immutable, object storage: Cloudflare R2)
-  -> DuckDB queries Parquet directly (dedup, typing, drug name normalization; no bulk load)
-  -> dbt-duckdb marts (disproportionality stats), built locally -> dbt/pharmawatch_prod.duckdb
+  -> DuckDB queries Parquet directly (typing, dedup; no bulk load)
+  -> dbt-duckdb, built locally -> dbt/pharmawatch_prod.duckdb
+       staging -> intermediate (RxNorm drug identity via RxNav API, 2x2 contingency)
+       -> marts (star schema) -> serving (srv_*: PRR/ROR/IC signals)
   -> serving tables copied to dbt/pharmawatch_serving.duckdb on the Hetzner box
   -> FastAPI + Jinja (REST + server-rendered pages) -> pharma.deanslist.dev
+  -> (side branch) serving tables exported as Parquet -> Power BI report (Import mode)
      (post-MVP: RAG, Postgres/pgvector for embeddings)
 ```
 
@@ -50,7 +53,7 @@ Cloudflare R2, Caddy + systemd on a Hetzner VPS. No orchestrator — plain modul
 stage runnable standalone.
 
 Dependency groups in `pyproject.toml`: base deps (duckdb, fastapi, jinja2, uvicorn) are
-all the server needs; `pipeline` (ingestion) and `dev` (dbt) are default groups locally.
+all the server needs; `pipeline` (ingestion) and `dev` (dbt, pytest) are default groups locally.
 The box installs with `uv sync --no-default-groups`.
 
 Decide tools per phase; do not front-load.
@@ -97,8 +100,6 @@ For the era-boundary column details, use the `faers-schema-eras` skill.
   - `export_serving.py` — copy serving tables from the prod build into
     `dbt/pharmawatch_serving.duckdb`
 - `dbt/` — dbt-duckdb project (copy `profiles.example.yml` to `profiles.yml`)
-  - `models/staging/` — typed FAERS tables + RxNav JSON
-  - `models/intermediate/` — drug identity resolution, drug–reaction pairs, contingency
   - `models/staging/{faers,rxnav}/` — one staging model per source table
   - `models/intermediate/drug_identity/` — drugname → RxNorm ingredient identity
   - `models/intermediate/events/` — case demographics, drug-reaction pairs, 2x2 contingency
@@ -109,6 +110,12 @@ For the era-boundary column details, use the `faers-schema-eras` skill.
   - `_archive/` — retired models (PRR/ROR marts, `dim_outcome`, unused staging);
     outside `model-paths`, so dbt ignores it
   - `macros/`, `seeds/` (biologic split map), `tests/`, `analyses/` (sizing queries)
+- `tests/` — pytest (`uv run pytest -q`), one case per `mess_log.md` entry, synthetic
+  inputs only (no `data/` needed)
+  - `test_parse.py` — glued records, embedded `$`, stray quote, trailing field, line endings
+  - `test_schema.py` — era renames and the 2012q4 typos
+  - `test_clean.py` — duplicate, null-caseid and deleted-caseid removal from DEMO
+  - `test_dedup.py` — keep list: blank/unparseable caseversion, version ties
 - `src/api/` — FastAPI app (`main.py`), Jinja `templates/`, `static/` (CSS, dbt docs; the docs file is untracked, see Deploy)
 - `docs/` — `decisions/` (ADRs), `mess_log.md`, `star_schema.md`, this file
 - `data/` — gitignored; landed data is immutable once written

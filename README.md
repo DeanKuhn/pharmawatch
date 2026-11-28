@@ -44,10 +44,11 @@ Four pages over the serving layer: Overview, Drug explorer, Litigation lens, and
 flowchart LR
     A[FAERS quarterly<br>extracts] --> B[Python pipeline<br>parse · dedup · validate]
     B --> C[(Parquet on<br>Cloudflare R2)]
-    C --> D[dbt-duckdb<br>identity · star schema · signals]
+    C --> D[dbt-duckdb<br>staging · identity · star schema · serving]
     E[RxNav API] --> D
     D --> F[(Serving DuckDB<br>on Hetzner)]
     F --> G[FastAPI + Jinja<br>pharma.deanslist.dev]
+    F -.->|Parquet export| H[Power BI<br>report]
 ```
 
 ## The hard parts
@@ -72,9 +73,10 @@ these with real numbers. Design choices are recorded in [docs/decisions](docs/de
 | Path | What's there |
 |---|---|
 | [`src/faers/`](src/faers/) | Ingestion: download, parse, schema crosswalk, clean, merge, dedup, validate, load to R2 |
-| [`dbt/`](dbt/) | Staging, drug identity, star schema, PRR / ROR / IC signal marts, tests |
+| [`dbt/`](dbt/) | Staging, drug identity, star schema, serving tables with PRR / ROR / IC signals, tests |
 | [`scripts/`](scripts/) | RxNav fetchers, export of serving tables |
 | [`src/api/`](src/api/) | FastAPI app and Jinja templates behind the live site |
+| [`tests/`](tests/) | pytest cases built from real [mess log](docs/mess_log.md) entries: parse edge cases, schema renames, cleaning, dedup |
 | [`docs/`](docs/) | [Architecture](docs/structure.md), [star schema](docs/star_schema.md), [decisions](docs/decisions/), [mess log](docs/mess_log.md) |
 
 <details>
@@ -93,6 +95,7 @@ uv run python scripts/export_serving.py        # -> dbt/pharmawatch_serving.duck
 cd dbt && uv run dbt docs generate --static && cd ..   # optional: dbt docs page
 cp dbt/target/static_index.html src/api/static/dbt-docs.html
 uv run uvicorn api.main:app                    # http://127.0.0.1:8000
+uv run pytest -q                               # pipeline tests (no data needed)
 ```
 
 </details>
