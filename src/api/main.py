@@ -16,7 +16,7 @@ app = FastAPI()
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 con = duckdb.connect(DB, read_only=True)
 LAST_QUARTER: date = con.execute(
-    "select max(report_quarter) from mart_pair_quarters"
+    "select max(report_quarter) from srv_pair_quarters"
 ).fetchall()[0][0]
 
 templates = Jinja2Templates(directory=TEMPLATES)
@@ -31,7 +31,7 @@ def _drug_lookup(cur, drug_key: str) -> tuple:
     drug: tuple | None = cur.execute(
         """
         select identity_key, drug_label
-        from dim_drug
+        from srv_drug
         where drug_key = ?
     """,
         (drug_key,),
@@ -47,7 +47,7 @@ def search_drugs(q: str) -> list[dict]:
     rows: list[tuple] = cur.execute(
         """
         select drug_key, drug_label, n_ingredients, n_signals
-        from dim_drug
+        from srv_drug
         where drug_label ilike ?
             and n_signals > 0
         order by n_ingredients, drug_label
@@ -75,7 +75,7 @@ def drug_signals(drug_key: str, limit: int = 50) -> list[dict]:
             reaction_pt, a, expected,
             ic, ic025,
             pct_lw, peak_quarter, peak_quarter_share
-        from mart_signals
+        from srv_signals
         where identity_key = ?
             and ic025 > 0
         order by ic025 desc
@@ -109,7 +109,7 @@ def signal_detail(drug_key: str, reaction_pt: str) -> dict:
     row: tuple | None = cur.execute(
         """
         select * exclude (identity_key)
-        from mart_signals
+        from srv_signals
         where identity_key = ?
             and reaction_pt = ?
    """,
@@ -122,7 +122,7 @@ def signal_detail(drug_key: str, reaction_pt: str) -> dict:
     reports: list[tuple] = cur.execute(
         """
         select report_quarter, n_cases, n_cases_nolw
-        from mart_pair_quarters
+        from srv_pair_quarters
         where identity_key = ? and reaction_pt = ?
         order by report_quarter
     """,

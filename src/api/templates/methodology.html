@@ -121,16 +121,16 @@
 <div class="diagram">
   <pre class="mermaid">
 erDiagram
-  dim_drug ||--o{ mart_signals : "identity_key"
-  mart_signals ||--|{ mart_pair_quarters : "identity_key, reaction_pt"
+  srv_drug ||--o{ srv_signals : "identity_key"
+  srv_signals ||--|{ srv_pair_quarters : "identity_key, reaction_pt"
 
-  dim_drug {
+  srv_drug {
     varchar drug_key PK "surrogate"
     varchar identity_key UK "sorted RxNorm ingredients"
     varchar drug_label "most-reported name"
     bigint n_signals "pairs with ic025 > 0"
   }
-  mart_signals {
+  srv_signals {
     varchar identity_key PK, FK
     varchar reaction_pt PK "MedDRA term"
     bigint a "2x2 counts a, b, c, d"
@@ -139,7 +139,7 @@ erDiagram
     double pct_lw "lawyer-reported share"
     date peak_quarter
   }
-  mart_pair_quarters {
+  srv_pair_quarters {
     varchar identity_key PK, FK
     varchar reaction_pt PK, FK
     date report_quarter PK

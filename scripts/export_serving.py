@@ -23,9 +23,9 @@ OUT = ROOT / "dbt" / "pharmawatch_serving.duckdb"
 OUT_TMP = ROOT / "dbt" / "pharmawatch_serving.duckdb.tmp"
 OUT_TMP_WAL = ROOT / "dbt" / "pharmawatch_serving.duckdb.tmp.wal"
 TABLES = {
-    "dim_drug": "identity_key",
-    "mart_signals": "identity_key, reaction_pt",
-    "mart_pair_quarters": "identity_key, reaction_pt, report_quarter",
+    "srv_drug": "identity_key",
+    "srv_signals": "identity_key, reaction_pt",
+    "srv_pair_quarters": "identity_key, reaction_pt, report_quarter",
 }
 
 
