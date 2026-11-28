@@ -4,7 +4,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/faers-schema-eras/
 
 dbt/dbt_packages/
 dbt/target/
@@ -22,6 +25,7 @@ logs/
 docs/personal/
 docs/pharmawatch_sprint_brief.md
 docs/mvp_plan.md
+docs/data_vault_implementation.md
 
 *.duckdb
 src/faers/run_pipeline.py

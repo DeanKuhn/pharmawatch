@@ -93,7 +93,7 @@ For the era-boundary column details, use the `faers-schema-eras` skill.
   - `load.py` — upload deduped Parquet to R2 as canonical source of truth
   - `r2.py` — R2 credential handling and Parquet I/O (httpfs, upload)
 - `scripts/`
-  - `rxnorm_fetch.py`, `rxnorm_fetch_2.py` — RxNav API passes 1 and 2 -> `data/json/rxnav/`
+  - `rxnav_fetch_rxcui.py`, `rxnav_fetch_related.py` — RxNav API passes 1 and 2 -> `data/json/rxnav/`
   - `export_serving.py` — copy serving tables from the prod build into
     `dbt/pharmawatch_serving.duckdb`
 - `dbt/` — dbt-duckdb project (copy `profiles.example.yml` to `profiles.yml`)
