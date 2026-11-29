@@ -5,6 +5,7 @@ from pathlib import Path
 
 import duckdb
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
@@ -177,21 +178,25 @@ def _quarter_series(rows: list[dict]):
     return quarters, max_n
 
 
-# ranitidine → prostate cancer, the lawyer-burst example on /methodology
+# ranitidine → prostate cancer, the lawyer-burst example on /journey
 BURST_DRUG = "c09036bcbf72a13c997c5be9c68aa167"
 BURST_REACTION = "PROSTATE CANCER"
 
 
 @app.get("/methodology")
-def method_page(request: Request):
+def method_page():
+    return RedirectResponse("/journey", status_code=301)
+
+
+@app.get("/journey")
+def journey_page(request: Request):
     burst = signal_detail(BURST_DRUG, BURST_REACTION)
     quarters, max_n = _quarter_series(burst["quarters"])
     return templates.TemplateResponse(
         request,
-        "methodology.html",
+        "journey.html",
         {
             "last_quarter": LAST_QUARTER,
-            "burst": burst["signal"],
             "burst_drug": BURST_DRUG,
             "burst_reaction": BURST_REACTION,
             "quarters": quarters,

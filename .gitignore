@@ -30,3 +30,5 @@ docs/data_vault_implementation.md
 *.duckdb
 src/faers/run_pipeline.py
 src/api/static/dbt-docs.html
+docs/methodology_outline.md
+docs/handoff_journey_page.md

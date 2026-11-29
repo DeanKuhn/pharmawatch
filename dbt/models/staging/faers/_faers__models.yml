@@ -2,10 +2,10 @@ version: 2
 
 models:
   - name: stg_demo
-    description: "Case demographics from FAERS DEMO table. One row per deduplicated case."
+    description: "Case demographics from AEMS DEMO table. One row per deduplicated case."
     columns:
       - name: primaryid
-        description: "Unique case identifier (post-2012 FAERS primary key)"
+        description: "Unique case identifier (post-2012 AEMS primary key)"
         tests:
           - not_null
           - unique

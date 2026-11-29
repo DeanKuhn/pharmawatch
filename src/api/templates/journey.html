@@ -1,0 +1,542 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<h1>One report's journey</h1>
+
+<section id="ch0">
+<h2>This site ranks drug → reaction pairs that are reported together more than expected</h2>
+
+<p>Doctors, patients, and drug companies send the FDA reports of side effects they think a drug caused. PharmaWatch reads every report filed since 2004 and asks one question per drug → reaction pair: <i>does this reaction show up with this drug more often than it shows up with every other drug?</i></p>
+
+<p>When the answer is a clear yes, that pair is a <b>signal</b>.</p>
+
+<p class="stat-sub">A signal is a hypothesis, not a finding. It says "look here," not "this drug causes this." Reports aren't verified, and nobody reports the times a drug worked fine.</p>
+
+<p>Example pair (drug → reaction): <b>hydrocodone/acetaminophen (Vicodin, Norco) → dependence</b>. The combination of hydrocodone and acetaminophen is the main suspect in 40,443 cases. If dependence were unrelated to it, we would expect only about 108 of those cases to report that reaction. Instead, 20,775 do. <a href="/drugs/2f3a89c7502409f60aadad5e13da4a50/signals/DEPENDENCE">See this pair's signal page →</a></p>
+</section>
+
+<section id="ch1">
+<h2>AEMS is the FDA's inbox for side-effect reports</h2>
+
+<p><b>AEMS</b> (FDA Adverse Event Monitoring System, formerly FAERS) is the system behind the FDA's post-market drug safety work. Once a drug is approved and sold, this is how the FDA hears about problems clinical trials missed.</p>
+
+<p>Every report contains who <i>saw</i> the event and who <i>reported</i> it to the FDA.</p>
+
+<p><b>Who saw it</b> (<code>occp_cod</code>)</p>
+
+<table class="stats">
+  <tbody>
+    <tr><th>Consumer / patient</th><td>43.8%</td></tr>
+    <tr><th>Other health professional / pharmacist</th><td>24.9%</td></tr>
+    <tr><th>Physician</th><td>21.9%</td></tr>
+    <tr><th>Unknown</th><td>6.8%</td></tr>
+    <tr><th>Lawyer</th><td>2.6%</td></tr>
+  </tbody>
+</table>
+
+<p><b>Who sent it</b> (<code>rept_cod</code>)</p>
+
+<ul>
+  <li><b>Drug manufacturers: 94.6%.</b> Companies are legally required to forward any adverse event they hear about.</li>
+  <li><b>Direct to FDA: 5.3%.</b> Someone filled out the voluntary MedWatch form available online.</li>
+</ul>
+
+<p><b>Three limits that affect how trustworthy these statistics are</b></p>
+
+<ol>
+  <li><b>Not verified.</b> A report says someone <i>suspected</i> the drug.</li>
+  <li><b>No denominator.</b> AEMS doesn't know how many people took the drug, so you can't compute a rate. You can only compare a drug's reports against everyone else's reports.</li>
+  <li><b>Reporting is uneven.</b> News, recalls, and lawsuits cause reporting spikes.</li>
+</ol>
+
+<p>To lower the risk of a false signal, PharmaWatch scores only the <b>primary-suspect (PS)</b> drugs of every case.</p>
+
+<p>Below shows a real example of case 18957553, a 36-year-old man in the US, reported March of 2021.</p>
+
+<div class="case-tables">
+  <table>
+    <caption>DEMO · 1 row per version</caption>
+    <thead><tr><th class="key">primaryid</th><th>caseid</th><th>caseversion</th><th>occp_cod</th><th>rept_cod</th><th>mfr_sndr</th></tr></thead>
+    <tbody>
+      <tr><td class="key">189575531</td><td>18957553</td><td>1</td><td>CN</td><td>PER</td><td>ALLERGAN</td></tr>
+    </tbody>
+  </table>
+
+  <table>
+    <caption>DRUG · 3 rows</caption>
+    <thead><tr><th class="key">primaryid</th><th>drug_seq</th><th>role_cod</th><th>drugname</th><th>prod_ai</th></tr></thead>
+    <tbody>
+      <tr><td class="key">189575531</td><td>1</td><td>PS</td><td>NORCO</td><td>ACETAMINOPHEN\HYDROCODONE BITARTRATE</td></tr>
+      <tr><td class="key">189575531</td><td>2</td><td>SS</td><td>CONTINE (THEOPHYLLINE)</td><td>THEOPHYLLINE</td></tr>
+      <tr><td class="key">189575531</td><td>3</td><td>SS</td><td>OXYCODONE</td><td>OXYCODONE</td></tr>
+    </tbody>
+  </table>
+
+  <table>
+    <caption>REAC · 3 rows</caption>
+    <thead><tr><th class="key">primaryid</th><th>reaction_pt</th></tr></thead>
+    <tbody>
+      <tr><td class="key">189575531</td><td>SUBSTANCE USE DISORDER</td></tr>
+      <tr><td class="key">189575531</td><td>OVERDOSE</td></tr>
+      <tr><td class="key">189575531</td><td>DRUG DEPENDENCE</td></tr>
+    </tbody>
+  </table>
+
+  <table>
+    <caption>OUTC · 1 row</caption>
+    <thead><tr><th class="key">primaryid</th><th>outc_cod</th></tr></thead>
+    <tbody>
+      <tr><td class="key">189575531</td><td>OT (other serious)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<ul>
+  <li><b>One case ≠ one drug ≠ one reaction.</b> This case has 3 drugs and 3 reactions, but only the primary suspect (PS) is scored, so it feeds 3 pairs: Norco × each reaction.</li>
+  <li><code>drugname</code> is free text. <code>prod_ai</code> is the FDA's active-ingredient field. Turning these into one drug identity helps normalize many different drug brands carrying the same active ingredient.</li>
+  <li>A consumer saw it (<code>occp_cod</code> CN), and the company Allergan sent in the report.</li>
+</ul>
+</section>
+
+<section id="ch2">
+<h2>FDA publishes AEMS as quarterly ZIP files</h2>
+
+<p>There's no AEMS database you can connect to. The public ways in are the FDA's AEMS dashboard, the openFDA API, and the FDA's <b>quarterly ZIP files</b>, which is what this site uses.</p>
+
+<p>Each ZIP holds 7 <code>$</code>-delimited text tables, linked by <code>primaryid</code>: the four shown before (DEMO, DRUG, REAC, OUTC) plus RPSR (report source), THER (therapy dates), and INDI (why the drug was taken).</p>
+
+<p>The example case shown before as it looks in the raw DRUG file (trimmed to the columns that matter):</p>
+
+<div class="diagram">
+<pre>
+primaryid$drug_seq$role_cod$drugname$prod_ai
+189575531$1$PS$NORCO$ACETAMINOPHEN\HYDROCODONE BITARTRATE
+189575531$2$SS$CONTINE (THEOPHYLLINE)$THEOPHYLLINE
+189575531$3$SS$OXYCODONE$OXYCODONE
+</pre>
+</div>
+
+<h3>How PharmaWatch ingests the data</h3>
+
+<ul>
+  <li><b>Downloaded all 90 quarters</b> (2004Q1–2026Q2) from <code>fis.fda.gov</code> with <code>download.py</code>. At most one quarter's ZIP sits on disk at a time.</li>
+  <li><b>Parsed to Parquet with the raw column names unchanged</b> (<code>parse.py</code>), then wrote it once to Cloudflare R2. Raw data is never modified; every fix happens downstream.</li>
+  <li><b>Mapped 22 years of schema changes to one column set</b> (<code>schema.py</code>), verified against real downloaded quarters, not FDA docs alone:
+    <ul>
+      <li><b>2012Q4:</b> <code>ISR/CASE/FOLL_SEQ</code> → <code>primaryid/caseid/caseversion</code>, filenames go from <code>aers_</code> to <code>faers_</code>, and columns go lowercase.</li>
+      <li><b>2014Q3:</b> <code>GNDR_COD</code> → <code>sex</code>, and <code>prod_ai</code> is added. This means that, in order to use a drug's active ingredient as its identity, older reports without a <code>prod_ai</code> column will have to be joined against newer reports containing the same drug + its <code>prod_ai</code>.</li>
+    </ul>
+  </li>
+</ul>
+
+<div class="mess-grid">
+  <div class="mess-card">
+    <div class="mess-title">Two records on one line</div>
+    <pre class="mess-example">DRUG11Q2.TXT line 322,967
+25 fields, 12-column header</pre>
+    <div class="mess-fix">A missing line break put two drug records into one line. The parser splits these oversized lines into header-sized chunks.</div>
+  </div>
+  <div class="mess-card">
+    <div class="mess-title">A quote that isn't a quote</div>
+    <pre class="mess-example">drugname: "VITAMINS" (NOS)</pre>
+    <div class="mess-fix">The CSV reader took the <code>"</code> as the start of a quoted field. AEMS never escapes quotes, so quoting is turned off.</div>
+  </div>
+</div>
+
+<p><b>Why the quarterly files, not openFDA.</b> openFDA is trustworthy, but its cleaning is a black box. Starting from the FDA's own release means every step a report goes through is documented and deterministic. The full pipeline can be walked through from start to finish.</p>
+</section>
+
+<section id="ch3">
+<h2>One case arrives many times</h2>
+
+<p>
+A case isn't filed once. When a manufacturer learns more, it sends a <b>follow-up</b>, which arrives as a new copy of the case, often in a later quarter.
+</p>
+
+<div class="case-tables">
+  <table>
+    <caption>DEMO · caseid 10003307, latest version</caption>
+    <thead><tr><th class="key">primaryid</th><th>caseid</th><th>caseversion</th><th>init_fda_dt</th><th>fda_dt</th></tr></thead>
+    <tbody>
+      <tr><td class="key">100033073</td><td>10003307</td><td>3</td><td>2014-03-12</td><td>2015-08-12</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p><code>primaryid</code> = <code>caseid</code> + version digit. This case was first reported in March 2014 (<code>init_fda_dt</code>), and version 3 arrived 17 months later (<code>fda_dt</code>). Counting raw rows would count the same cases multiple times, inflating every pair they appear in.</p>
+
+<p>The FDA also <b>retracts</b> cases (duplicates, reports filed in error) and, since 2019Q1, publishes a deleted-case list in each ZIP.</p>
+
+<h3>How PharmaWatch handles multiple case versions</h3>
+
+<ol>
+  <li><b>Retracted cases removed</b> per quarter in <code>clean.py</code>, before merge and dedup. Retractions reach back 15+ years.</li>
+  <li><b>Latest version wins</b> (<code>dedup.py</code>). Per <code>caseid</code>, keep the row with the highest <code>caseversion</code>. This runs across all 90 quarters at once, since a follow-up often lands in a different quarter than its original.</li>
+  <li><b>Ties broken deterministically.</b> Some cases have multiple rows at their latest version. The winner is decided deterministically in this order: most child rows (drugs + reactions + outcomes …) → most non-null DEMO fields → lowest <code>primaryid</code>. Same input, same winner, every run.</li>
+  <li><b>Child tables filtered</b> to the surviving <code>primaryid</code>s, with exact duplicate rows dropped: 100.5M drug rows → 75.1M.</li>
+</ol>
+
+<table class="stats">
+  <tbody>
+    <tr><th>Merged reports (after retractions)</th><td><span class="count">24,680,706</span><div class="case-bar"><span style="width: 100%"></span></div></td></tr>
+    <tr><th>Rows at their case's latest version</th><td><span class="count">21,503,562</span><div class="case-bar"><span style="width: 87.1%"></span></div></td></tr>
+    <tr><th>… cases with one row: kept</th><td><span class="count">19,992,545</span></td></tr>
+    <tr><th>… rows across 595,952 tied cases: 1 winner each</th><td><span class="count">1,511,017</span></td></tr>
+    <tr><th>… one primaryid won for two cases: fullest DEMO row wins</th><td><span class="count">−1,842</span></td></tr>
+    <tr><th>Final cases</th><td><span class="count">20,586,655</span><div class="case-bar"><span style="width: 83.4%"></span></div></td></tr>
+  </tbody>
+</table>
+
+<p class="stat-sub"><b>Engineering note:</b> each step is a DuckDB <b>temp table</b>, not one long CTE chain. Each step is materialized and row-counted in the log. Minutes instead of hours on this volume.</p>
+</section>
+
+<section id="ch4">
+<h2>Vicodin, Norco, and "HYDROCODONE + APAP" are one drug</h2>
+
+<p>To score a drug, you first need to know which reports include it. The <code>drugname</code> column of the DRUG table doesn't help much; it's a free-text field, and can get messy fast. PharmaWatch uses multiple steps to normalize drug names, increasing signal detection. The running example is a Norco row reported as <code>NORCO (UNKNOWN) (WATSON LABORATORIES)</code>.</p>
+
+<table>
+  <thead><tr><th>Step</th><th>Term</th><th>What it is</th><th>Example</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><b>Reported name</b> (<code>drugname</code>)</td><td>Whatever the reporter typed: brand, generic, misspelling, manufacturer, dose.</td><td><code>NORCO (UNKNOWN) (WATSON LABORATORIES)</code></td></tr>
+    <tr><td>2</td><td><b>Cleaned name</b> (<code>drugname_clean</code>)</td><td>The reported name with the noise stripped: parentheticals, trailing dose form ("TABLETS"), trailing strength ("10 MG"). Kept beside the original.</td><td><code>NORCO</code></td></tr>
+    <tr><td>3</td><td><b>Active ingredient</b> (<code>prod_ai</code>)</td><td>The chemicals that do the medical work, as opposed to the brand or the filler. Norco, Vicodin, and generic "hydrocodone/APAP" contain the same two. The FDA fills this field itself; <code>\</code> separates ingredients.</td><td><code>ACETAMINOPHEN\HYDROCODONE BITARTRATE</code></td></tr>
+    <tr><td>4</td><td><b>RxNorm / rxcui</b></td><td>RxNorm is the National Library of Medicine's standard drug dictionary. Every concept gets one ID, an <b>rxcui</b>. Salt forms point to their base ingredient: hydrocodone <i>bitartrate</i> → hydrocodone.</td><td><code>ACETAMINOPHEN → 161</code><br><code>HYDROCODONE BITARTRATE → 5489</code></td></tr>
+    <tr><td>5</td><td><b>identity_key</b></td><td>The drug, as this site defines it: the sorted set of its ingredients' rxcuis.</td><td><code>rxcui:161|rxcui:5489</code></td></tr>
+  </tbody>
+</table>
+
+<p class="stat-sub">
+This particular row has an empty <code>prod_ai</code>, so step 3 comes from the lookup described below: the FDA gave <code>NORCO</code> that ingredient string on 100% of the 57,176 rows where it did fill the field.
+</p>
+
+<p><b>Why a set, not one ID</b></p>
+
+<ul>
+  <li><b>Combos are their own drug.</b> Hydrocodone/APAP (<code>161|5489</code>) is not acetaminophen (<code>161</code>), and its signals differ.</li>
+  <li><b>Order doesn't matter.</b> <code>HYDROCODONE\ACETAMINOPHEN</code> and <code>ACETAMINOPHEN\HYDROCODONE</code> are the same set once sorted.</li>
+</ul>
+
+<p><b>Two routes into step 3, depending on era</b></p>
+
+<ul>
+  <li><b>2014Q3 onward:</b> the FDA fills <code>prod_ai</code>, which goes straight to RxNorm.</li>
+  <li><b>Before 2014Q3:</b> <code>prod_ai</code> doesn't exist, which leaves 4.4M primary-suspect rows with only a name. For every cleaned name, PharmaWatch uses a <b>lookup</b> function. This function finds which <code>prod_ai</code> the FDA gave this name in the rows where it <i>was</i> filled. If one <code>prod_ai</code> covers ≥ 95% of those rows, it's joined with every pre-2014Q3 row that contains that cleansed drug name. So a 2008 <code>VICODIN</code> inherits the ingredients the FDA gave <code>VICODIN</code> later.</li>
+</ul>
+
+<p>
+In the data, hydrocodone/acetaminophen arrives under <b>390 reported spellings</b> (Vicodin, Norco, "HYDROCODONE + APAP", …) and collapses to one identity: 40,443 primary-suspect cases, 150 signals. <a href="/drugs/2f3a89c7502409f60aadad5e13da4a50">See the drug page →</a>
+</p>
+
+<h3>Real drugname normalization examples used in PharmaWatch</h3>
+
+<div class="mess-grid">
+  <div class="mess-card">
+    <div class="mess-title">Pfizer and Moderna merged</div>
+    <pre class="mess-example">TOZINAMERAN (Pfizer)  49,278 rows
+ELASOMERAN (Moderna)  30,859 rows
+→ one RxNorm ingredient</pre>
+    <div class="mess-fix">RxNorm maps both COVID vaccines to one ingredient. A dbt seed file points each to its own product-level rxcui instead.</div>
+  </div>
+  <div class="mess-card">
+    <div class="mess-title">One field, several drugs</div>
+    <pre class="mess-example">prod_ai: "AZITHROMYCIN OR METHOTREXATE SODIUM"
+81 strings, 9,638 rows</pre>
+    <div class="mess-fix">When a reported name is ambiguous, the FDA lists every candidate. These rows stay in the background counts but are never scored as any one drug.</div>
+  </div>
+  <div class="mess-card">
+    <div class="mess-title">Not in RxNorm</div>
+    <pre class="mess-example">ETIZOLAM  9,613 rows
+→ local:ETIZOLAM</pre>
+    <div class="mess-fix">RxNorm is US-centric, so drugs sold elsewhere (etizolam is a Japanese anti-anxiety drug) have no rxcui. They get a <code>local:</code> identity instead of being dropped. 161 drugs with a <code>local:</code> piece carry 1,990 signals between them.</div>
+  </div>
+</div>
+
+<p><b>Match rate.</b> 97.8% of the 20.9M primary-suspect drug rows resolve fully to RxNorm. Counted by distinct drug instead of by row, the rate is much lower: <b>8,440 of 11,954 drugs (70.6%)</b> are all-RxNorm. The other 3,514 are a long tail of rare names, averaging to only ~8 reports each.</p>
+
+<p class="stat-sub">PharmaWatch's drugname normalization techniques are <b>not perfect</b>. For example, salt forms are lost in RxNorm matching. PharmaWatch also uses <b>normalized-string matching</b> in the RxNorm search, which has a small chance to falsely combine similarly-named drugs.</p>
+</section>
+
+<section id="ch5">
+<h2>Signal = observed vs expected, discounted for small counts</h2>
+
+<p>AEMS has no denominator, so it's impossible to know what percentage of people on a certain drug get a certain reaction. The question instead is <b>disproportionality</b>: <i>is this reaction a bigger share of this drug's reports than of every other drug?</i></p>
+
+<p>As an example, <b>0.27%</b> of all cases report dependence. <b>51.4%</b> of hydrocodone/APAP cases do. This creates a massive signal for this pair.</p>
+
+<p><b>Step 1: the 2×2.</b> For one drug → reaction pair, every case lands in one of four boxes.</p>
+
+<div class="score">
+  <table class="two-by-two">
+    <thead>
+      <tr><th></th><th>dependence</th><th>other reactions</th><th>total</th></tr>
+    </thead>
+    <tbody>
+      <tr><th>hydrocodone/APAP</th><td><span class="cell-letter">a</span>20,775</td><td><span class="cell-letter">b</span>19,668</td><td>40,443</td></tr>
+      <tr><th>every other drug</th><td><span class="cell-letter">c</span>34,035</td><td><span class="cell-letter">d</span>20,510,241</td><td></td></tr>
+      <tr><th>total</th><td>54,810</td><td></td><td><span class="cell-letter">N</span>20,584,719</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<p class="stat-sub">N counts cases with a primary-suspect drug and at least one reaction: 1,936 fewer than chapter 3's 20,586,655 final cases.</p>
+
+<p><b>Step 2: three quantities.</b></p>
+
+<div class="score">
+  <ol class="calc">
+    <li>
+      <div class="calc-label">Expected cases if no signal</div>
+      <div class="calc-math">E = (a+b)(a+c) / N = 40,443 × 54,810 / 20,584,719 = <b>107.7</b></div>
+    </li>
+    <li>
+      <div class="calc-label">IC (Information Component): observed vs expected, in doublings</div>
+      <div class="calc-math">IC = log₂((a+0.5) / (E+0.5)) = log₂(20,775.5 / 108.2) = <b>7.585</b></div>
+    </li>
+    <li>
+      <div class="calc-label">IC025: the pessimistic IC, bottom of the 95% credibility interval</div>
+      <div class="calc-math">IC025 = IC − 3.3(a+0.5)<sup>−1/2</sup> − 2(a+0.5)<sup>−3/2</sup> = 7.585 − 0.023 = <b>7.562</b></div>
+    </li>
+  </ol>
+</div>
+
+<ul>
+  <li><b>Expected</b> is the drug's cases × the share of all cases that report this reaction: 40,443 × 0.27%. If hydrocodone had nothing to do with dependence, about 108 of its cases would report it anyway, from the background rate alone. 20,775 do.</li>
+  <li><b>log₂</b> turns the ratio into doublings. IC 0 = exactly as expected, 1 = 2×, 3 = 8×, 7.6 ≈ 190×. Negative = <i>less</i> often than expected.</li>
+  <li><b>+0.5</b> is the shrinkage: half a case added to both sides. With huge counts it changes nothing. With tiny counts it drags the ratio toward 1.</li>
+  <li><b>IC025</b> subtracts an uncertainty penalty that shrinks like 1/√cases, the way a standard error does. It answers "even in the worst plausible case, how far above expected is this?" <b>IC025 &gt; 0 = signal.</b></li>
+</ul>
+
+<p><b>The penalty, by case count</b></p>
+
+<p><b>Max IC</b> is the IC a pair would get if its expected count were zero: log₂((a+0.5) / 0.5) = log₂(2a+1). It's the ceiling for that many cases. If the ceiling minus the penalty is still ≤ 0, that case count can never be a signal.</p>
+
+<table>
+  <thead><tr><th>Cases (a)</th><th>Max IC, log₂(2a+1)</th><th>Penalty</th><th>Best possible IC025 (max IC − penalty)</th><th></th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>1.58</td><td>3.78</td><td>−2.20</td><td>never a signal</td></tr>
+    <tr><td>2</td><td>2.32</td><td>2.59</td><td>−0.27</td><td>never a signal</td></tr>
+    <tr><td>3</td><td>2.81</td><td>2.07</td><td>0.74</td><td>smallest count that can be a signal. Hylan G-F 20 (below) hits this ceiling.</td></tr>
+    <tr><td>30</td><td>5.93</td><td>0.61</td><td>5.32</td><td></td></tr>
+    <tr><td>300</td><td>9.23</td><td>0.19</td><td>9.04</td><td></td></tr>
+  </tbody>
+</table>
+
+<p><b>Where the formula comes from.</b> This is the shrinkage IC that the WHO Uppsala Monitoring Centre uses on VigiBase, the global equivalent of AEMS. The closed-form IC025 is from Norén, Hopstadius &amp; Bate (2013), and the IC itself from Bate et al. (1998).</p>
+
+<h3>Why rank by IC025, not PRR</h3>
+
+<p>
+PRR (proportional reporting ratio) is the classic measure: <code>PRR = (a/(a+b)) / (c/(c+d))</code>, this drug's reaction share ÷ everyone else's. It has no shrinkage, so tiny counts explode it.
+</p>
+
+<table class="rank-compare">
+  <thead>
+    <tr><th>Pair</th><th class="num">Cases</th><th>PRR</th><th>IC025</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Hylan G-F 20 → injection site joint effusion</td>
+      <td class="num">3</td>
+      <td><span class="count">1,715,392</span><div class="case-bar"><span style="width: 100%"></span></div></td>
+      <td><span class="count">0.74</span><div class="case-bar"><span style="width: 9.8%"></span></div></td>
+    </tr>
+    <tr>
+      <td>Hydrocodone/APAP → dependence</td>
+      <td class="num">20,775</td>
+      <td><span class="count">310</span><div class="case-bar"><span style="width: 0.02%"></span></div></td>
+      <td><span class="count">7.56</span><div class="case-bar"><span style="width: 100%"></span></div></td>
+    </tr>
+  </tbody>
+</table>
+
+<p>Ranked by PRR, a 3-case pair beats one of the best-known signals in AEMS by 5,500×. Ranked by IC025, they're in the right order. Hylan's 0.74 is the penalty table at work: max IC 2.81 − penalty 2.07.</p>
+
+<p>Of the 2,849,232 pairs scored by PharmaWatch, <b>426,239 (15.0%)</b> have an IC025 > 0.</p>
+
+<h3>How PharmaWatch calculates IC025</h3>
+
+<ul>
+  <li><b>One SQL model for the 2×2</b> (<code>int_contingency</code>): count distinct cases per pair, per drug, per reaction, and overall, then derive b, c, and d by subtraction. Computed twice in the same pass, with and without lawyer reports.</li>
+  <li><b>Scores in SQL</b> (<code>srv_signals</code>): E, IC, and IC025 are plain column expressions. No fitted model, so the scores are deterministic.</li>
+</ul>
+</section>
+
+<section id="ch6">
+<h2>Lawyers can inflate counts, so reports are flagged, not dropped</h2>
+
+<p>Since anyone can report claims and manufacturers <i>must</i> forward what they hear, lawyers can submit thousands of claims to manufacturers that <i>must</i> be submitted to AEMS. In a mass lawsuit, these claims can inflate signal. Fortunately, these claims are typically filed with reporter occupation <b>LW</b> (lawyer).</p>
+
+<p>These reports are usually real people who took the drug and had the reaction. The problem is <b>stimulated reporting</b>: the count reflects whoever was recruited into the lawsuit, not how often the reaction happens. Signal detection assumes reporting is roughly even over time and across drugs, and a lawsuit breaks that assumption.</p>
+
+<p><b>Small overall, concentrated where it lands.</b> Lawyer-reported cases number 540,155, only 2.6% of the 20.6M, but they were 11.1% of cases first received in 2021. The drug ranitidine alone makes up 34.9% of all lawyer-reported cases, with oxycodone at 12.8%, and ranitidine plus opioids make up ~90% of 2021–22 LW cases.</p>
+
+<p>
+<b>Example: ranitidine (Zantac).</b> On September 13, 2019 the FDA announced it had found NDMA, a probable human carcinogen, in ranitidine. The federal cancer litigation was consolidated as MDL 2924 on February 6, 2020, and on April 1, 2020 the FDA asked for all ranitidine products to be pulled from the market. The reports followed.
+</p>
+
+<h3>Ranitidine hydrochloride → prostate cancer, cases per quarter</h3>
+
+<p>
+<span class="swatch nolw"></span> Other reporters &nbsp;
+<span class="swatch lw"></span> Lawyer-reported
+</p>
+<div class="chart">
+  {% for q in quarters %}
+  <div class="slot" title="{{ q.label }}: {{ q.n }} cases ({{ q.n_lw }} lawyer-reported)">
+    <div class="col" style="height: {{ 100 * q.n / max_n }}%">
+      {% if q.n_lw %}<div class="lw" style="flex-grow: {{ q.n_lw }}"></div>{% endif %}
+      {% if q.n_nolw %}<div class="nolw" style="flex-grow: {{ q.n_nolw }}"></div>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+<div class="axis"><span>{{ quarters[0].label }}</span><span>{{ quarters[-1].label }}</span></div>
+
+<h3>How PharmaWatch handles lawyer-inflated reports</h3>
+
+<p><b>Flag, don't drop.</b> Dropping LW cases would throw away real reports. Instead, every pair is scored twice in the same pass (chapter 5's <code>int_contingency</code>), and three columns travel with every signal:</p>
+
+<table>
+  <thead><tr><th>Column</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>pct_lw</code></td><td>share of this pair's cases that are lawyer-reported</td></tr>
+    <tr><td><code>peak_quarter_share</code></td><td>share of its cases that landed in its single busiest quarter: a burst detector that doesn't depend on the LW code</td></tr>
+    <tr><td><code>ic025_nolw</code></td><td>IC025 recomputed as if LW reports didn't exist</td></tr>
+  </tbody>
+</table>
+
+<p><b>Three pairs, two outcomes</b></p>
+
+<table>
+  <thead><tr><th>Pair</th><th>Cases</th><th>% LW</th><th>Peak quarter</th><th>IC025 → without LW</th><th>Reading</th></tr></thead>
+  <tbody>
+    <tr><td><a href="/drugs/{{ burst_drug }}/signals/{{ burst_reaction | urlencode }}">ranitidine hydrochloride → prostate cancer</a></td><td>60,356</td><td>49%</td><td>2021 Q3 (31.2%)</td><td>5.22 → 5.75</td><td><b>Holds up.</b> Even stronger without lawyers.</td></tr>
+    <tr><td><a href="/drugs/c09036bcbf72a13c997c5be9c68aa167/signals/INCORRECT%20DOSE%20ADMINISTERED">ranitidine hydrochloride → incorrect dose administered</a></td><td>9,372</td><td>80%</td><td>2022 Q1 (46.0%)</td><td>1.04 → −0.43</td><td><b>Vanishes.</b> A litigation artifact.</td></tr>
+    <tr><td><a href="/drugs/79ee3ca36e04d86eb90d0793afcbe14a/signals/HAIR%20DISORDER">docetaxel → hair disorder</a></td><td>5,645</td><td>99.9%</td><td>2018 Q2 (18.5%)</td><td>8.07 → −1.89</td><td><b>Vanishes.</b> Almost entirely litigation. Caused by the Taxotere permanent hair-loss suits, consolidated as MDL 2740 in October 2016.</td></tr>
+  </tbody>
+</table>
+
+<p><b>How many signals depend on lawyers: 1,934 of 426,239 (0.45%).</b> A signal counts as lawyer-dependent only if all three hold: IC025 &gt; 0 with LW reports, IC025 ≤ 0 without them, <i>and</i> at least 50% of its cases are LW.</p>
+
+<p><b>The limit of voluntary reporting.</b> The LW code only catches lawyers who file <b>as lawyers</b>. For ranitidine → prostate cancer, 30,915 of the 60,356 cases are not LW, yet the burst is obvious in the chart above.</p>
+</section>
+
+<section id="ch7">
+<h2>Every number on a signal page traces back to the methods shown above</h2>
+
+<p>The site has three levels:</p>
+
+<p><b>Search</b>, by active ingredient → <b>drug page</b>, one row per reaction → <b>signal page</b>, one drug → reaction pair.</p>
+
+<p><b>Reading tip:</b> the drug page is ranked by IC025 (top 50). Glance down the Lawyer-reported column; if you see a high IC025 with a high lawyer share, open the signal page before believing it.</p>
+
+<p>The <b>signal page</b> adds the IC itself, IC025 without lawyer reports, the cases-per-quarter chart (lawyer vs other, as in chapter 6), and a short "Before drawing conclusions" list.</p>
+
+<h3>Under the hood</h3>
+
+<ul>
+  <li><b>Serving layer:</b> 3 tables copied out of the 10.9 GB warehouse into a 0.38 GB DuckDB file on a Hetzner server, opened read-only behind FastAPI + Jinja templates. No database server to run.</li>
+  <li><b>Power BI:</b> the same serving tables, exported as Parquet, feed a <a href="https://app.powerbi.com/view?r=eyJrIjoiMTNhZjAwOGItY2VjNC00NDExLTg3ODktOGZiYjE2ZDNiNGRmIiwidCI6ImY4NjQ4NjU0LWY1MWEtNDBjZC1hMGEwLTc5NzFiMWFhNmVkMiJ9">Power BI report</a> as a side branch.</li>
+</ul>
+
+<p><b>Serving schema</b> (not every column shown). Joined on <code>identity_key</code>, the RxNorm ingredient set from chapter 4.</p>
+
+<div class="diagram">
+  <pre class="mermaid">
+erDiagram
+  srv_drug ||--o{ srv_signals : "identity_key"
+  srv_signals ||--|{ srv_pair_quarters : "identity_key, reaction_pt"
+
+  srv_drug {
+    varchar drug_key PK "surrogate"
+    varchar identity_key UK "sorted RxNorm ingredients"
+    varchar drug_label "most-reported ingredient string"
+    bigint n_signals "pairs with ic025 > 0"
+  }
+  srv_signals {
+    varchar identity_key PK, FK
+    varchar reaction_pt PK "MedDRA term"
+    bigint a "2x2 counts a, b, c, d"
+    double ic025 "rank score"
+    double ic025_nolw "without lawyer reports"
+    double pct_lw "lawyer-reported share"
+    date peak_quarter
+  }
+  srv_pair_quarters {
+    varchar identity_key PK, FK
+    varchar reaction_pt PK, FK
+    date report_quarter PK
+    bigint n_cases
+    bigint n_cases_nolw
+  }
+  </pre>
+</div>
+
+<h3>Stack & stats</h3>
+<div class="stat-strip">
+  <div class="stat">
+    <span class="stat-num">24.7M</span>
+    <span class="stat-label">AEMS reports</span>
+    <span class="stat-sub">20.6M unique cases after dedup</span>
+  </div>
+  <div class="stat">
+    <span class="stat-num">2004–{{ last_quarter.year }}</span>
+    <span class="stat-label">years covered</span>
+    <span class="stat-sub">
+      {{ (last_quarter.year - 2004) * 4 + (last_quarter.month - 1) // 3 + 1 }}
+      quarterly files</span>
+  </div>
+  <div class="stat">
+    <span class="stat-num">8,440</span>
+    <span class="stat-label">drugs resolved to RxNorm</span>
+    <span class="stat-sub">{{ (8440 / 11954 * 100)|round(1) }}% match rate after cleaning</span>
+  </div>
+  <div class="stat">
+    <span class="stat-num">2,947</span>
+    <span class="stat-label">drugs with a signal</span>
+    <span class="stat-sub">IC025 &gt; 0 on at least one reaction</span>
+  </div>
+  <div class="stat">
+    <span class="stat-num">2.85M</span>
+    <span class="stat-label">drug → reaction pairs scored</span>
+    <span class="stat-sub">426K signals (IC025 &gt; 0)</span>
+  </div>
+  <div class="stat">
+    <span class="stat-num">0.38 GB</span>
+    <span class="stat-label">serving database</span>
+    <span class="stat-sub">from a 10.9 GB warehouse</span>
+  </div>
+</div>
+
+<p>
+Stack: Python + DuckDB ingest → Parquet on R2 → dbt → DuckDB file → FastAPI on Hetzner.
+</p>
+</section>
+
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: "base",
+    er: {fontSize: 16},
+    themeVariables: {
+      darkMode: true,
+      background: "#35302b",
+      primaryColor: "#4a4260",
+      primaryTextColor: "#e9e3d8",
+      primaryBorderColor: "#6b5f8a",
+      lineColor: "#a39a8e",
+      attributeBackgroundColorOdd: "#2a2622",
+      attributeBackgroundColorEven: "#312c28",
+      edgeLabelBackground: "#35302b",
+      clusterBkg: "#2a2622",
+      clusterBorder: "#4a433c",
+      titleColor: "#a39a8e",
+      fontFamily: "IBM Plex Sans, system-ui, sans-serif",
+      fontSize: "14px",
+    },
+  });
+</script>
+{% endblock %}

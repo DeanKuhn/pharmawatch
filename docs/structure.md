@@ -1,13 +1,13 @@
 # PharmaWatch — Project Structure
 
-Drug safety signal platform over FDA adverse event data (FAERS/openFDA). Portfolio
+Drug safety signal platform over FDA adverse event data (AEMS, formerly FAERS; openFDA). Portfolio
 capstone spanning data engineering, analytics modeling, and API/web development.
 
 The MVP is live at https://pharma.deanslist.dev: search a drug, see its adverse event
 signals ranked by IC025, open a drug–reaction pair for counts, a quarterly reporting
 chart, and caveats. Underneath is a cleaned, deduplicated, statistically honest layer
-over FAERS 2004–present, with free-text drug names resolved to RxNorm ingredients.
-Target users: clinicians, health journalists, analysts. Every page surfaces FAERS
+over AEMS 2004–present, with free-text drug names resolved to RxNorm ingredients.
+Target users: clinicians, health journalists, analysts. Every page surfaces AEMS
 limitations (spontaneous reporting, no causation, reporting biases) — caveats are a
 feature, not a disclaimer.
 
@@ -17,7 +17,7 @@ in plain English (RAG).
 ## Architecture
 
 ```
-openFDA API + FAERS quarterly extracts
+openFDA API + AEMS quarterly extracts
   -> raw Parquet zone (immutable, object storage: Cloudflare R2)
   -> DuckDB queries Parquet directly (typing, dedup; no bulk load)
   -> dbt-duckdb, built locally -> dbt/pharmawatch_prod.duckdb
@@ -34,7 +34,7 @@ Operative constraints:
 - Object storage (Cloudflare R2) is the permanent source of truth for raw Parquet.
   `data/raw/` and `data/parquet/` are working scratch space, not archival — at most one
   quarter's zip + Parquet sits locally at a time.
-- Report-level FAERS data is never staged into Postgres, at any scale — it's queried via
+- Report-level AEMS data is never staged into Postgres, at any scale — it's queried via
   DuckDB against Parquet. Postgres is reserved for post-MVP pgvector embeddings.
 - dbt marts are built with `dbt-duckdb` into a local DuckDB file. The API reads a copy of
   the serving tables on the Hetzner box. MotherDuck is a backup target only and isn't on
@@ -60,7 +60,7 @@ Decide tools per phase; do not front-load.
 
 ## Phases
 
-- **Phase 1 — ingestion (done).** FAERS quarters downloaded, parsed to Parquet,
+- **Phase 1 — ingestion (done).** AEMS quarters downloaded, parsed to Parquet,
   deduplicated per FDA's case-version rules, validated, and landed on R2, with the data
   mess documented in `docs/mess_log.md`.
 - **MVP (shipped 2026-10-11).** RxNorm-based drug identity, star schema and signal marts
@@ -72,7 +72,7 @@ Decide tools per phase; do not front-load.
 
 Standing constraints for the pipeline:
 
-- Dedup and everything downstream must work across FAERS' full schema history,
+- Dedup and everything downstream must work across AEMS' full schema history,
   2004-present. `schema.py` maps each era's raw columns to one canonical set.
   `parse.py` writes raw verbatim-column Parquet; `dedup.py` consumes `schema.py`'s
   canonical view.

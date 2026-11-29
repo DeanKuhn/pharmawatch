@@ -306,8 +306,8 @@ details table {
 
 /* methodology stats strip */
 .stat-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 1px;
   background: var(--border);
   border: 1px solid var(--border);
@@ -316,6 +316,7 @@ details table {
 }
 
 .stat {
+  flex: 1 1 9rem;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
@@ -435,6 +436,30 @@ details table {
 .diagram svg {
   display: block;
   margin-inline: auto;
+}
+
+/* journey: one case as table rows */
+.case-tables {
+  display: grid;
+  gap: 1.25rem;
+  overflow-x: auto;
+}
+
+.case-tables caption {
+  text-align: left;
+  padding-bottom: 0.35rem;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.case-tables td {
+  font-family: var(--mono);
+  font-size: 0.85rem;
+}
+
+.case-tables .key {
+  color: var(--accent-strong);
 }
 
 .mermaid:not([data-processed]) {
@@ -647,10 +672,6 @@ code {
 
   .hide-mobile {
     display: none;
-  }
-
-  .stat-strip {
-    grid-template-columns: 1fr 1fr;
   }
 
   .stage {

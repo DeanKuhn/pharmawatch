@@ -4,7 +4,7 @@
 
 **Drug safety signals from every FDA adverse event report since 2004.**
 
-[**Live site**](https://pharma.deanslist.dev) · [Methodology](https://pharma.deanslist.dev/methodology) · [dbt docs](https://pharma.deanslist.dev/static/dbt-docs.html) · [Power BI report](https://app.powerbi.com/view?r=eyJrIjoiMTNhZjAwOGItY2VjNC00NDExLTg3ODktOGZiYjE2ZDNiNGRmIiwidCI6ImY4NjQ4NjU0LWY1MWEtNDBjZC1hMGEwLTc5NzFiMWFhNmVkMiJ9)
+[**Live site**](https://pharma.deanslist.dev) · [How it works](https://pharma.deanslist.dev/journey) · [dbt docs](https://pharma.deanslist.dev/static/dbt-docs.html) · [Power BI report](https://app.powerbi.com/view?r=eyJrIjoiMTNhZjAwOGItY2VjNC00NDExLTg3ODktOGZiYjE2ZDNiNGRmIiwidCI6ImY4NjQ4NjU0LWY1MWEtNDBjZC1hMGEwLTc5NzFiMWFhNmVkMiJ9)
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![DuckDB](https://img.shields.io/badge/DuckDB-FFF000?logo=duckdb&logoColor=black)
@@ -18,7 +18,7 @@
 
 Search a drug, see which adverse reactions are reported unusually often for it, and open
 any drug–reaction pair for its counts, a quarterly reporting chart, and the caveats that
-come with FAERS data. Built for clinicians, health journalists, and analysts.
+come with AEMS (formerly FAERS) data. Built for clinicians, health journalists, and analysts.
 
 | 24.8M | 20.6M | 139,460 → 11,954 | 2.85M |
 |:---:|:---:|:---:|:---:|
@@ -42,7 +42,7 @@ Four pages over the serving layer: Overview, Drug explorer, Litigation lens, and
 
 ```mermaid
 flowchart LR
-    A[FAERS quarterly<br>extracts] --> B[Python pipeline<br>parse · dedup · validate]
+    A[AEMS quarterly<br>extracts] --> B[Python pipeline<br>parse · dedup · validate]
     B --> C[(Parquet on<br>Cloudflare R2)]
     C --> D[dbt-duckdb<br>staging · identity · star schema · serving]
     E[RxNav API] --> D
@@ -53,7 +53,7 @@ flowchart LR
 
 ## The hard parts
 
-- **20 years of schema drift.** FAERS changed file names, column layouts, and delimiters
+- **20 years of schema drift.** AEMS changed file names, column layouts, and delimiters
   several times, with broken rows along the way. The pipeline maps every era to one
   schema and keeps only the latest version of each case. Every defect found is in the
   [mess log](docs/mess_log.md) (43 entries and counting).
@@ -65,7 +65,7 @@ flowchart LR
   flagged, not dropped: each pair shows its lawyer-reported share, peak-quarter share, and
   a score recomputed without lawyer reports.
 
-The [methodology page](https://pharma.deanslist.dev/methodology) walks through each of
+The [How it works page](https://pharma.deanslist.dev/journey) walks through each of
 these with real numbers. Design choices are recorded in [docs/decisions](docs/decisions/).
 
 ## Repo tour
@@ -102,8 +102,8 @@ uv run pytest -q                               # pipeline tests (no data needed)
 
 ## Limitations
 
-FAERS reports are voluntary and unverified. A signal means "reported unusually often",
-not "caused by", and FAERS has no denominator, so nothing here is a rate or a risk. Drug
+AEMS reports are voluntary and unverified. A signal means "reported unusually often",
+not "caused by", and AEMS has no denominator, so nothing here is a rate or a risk. Drug
 matching is good but not perfect; known residual errors are listed in
 [decision 013](docs/decisions/013-mvp-scope.md).
 

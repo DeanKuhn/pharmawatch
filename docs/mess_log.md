@@ -112,12 +112,13 @@ Data quality issues discovered in FAERS/openFDA. Updated as we find them.
 - Not duplicates `.unique()` can catch — genuinely conflicting field values under the same primaryid.
 - Fix: the `__conflict_rank` step in `dedup()` keeps the row with fewer nulls. Applied to DEMO only (child tables legitimately have multiple rows per primaryid).
 
-### 94 genuine caseid/caseversion ties + 60 shared-primaryid conflicts
+### 94 genuine caseid/caseversion ties + 1,842 shared-primaryid conflicts
 
 - **94 ties:** different primaryids, same caseid, same max caseversion. 86 are same-quarter, all from legacy era (2004q1/2008q1/2012q3). 8 are cross-quarter, 5 on the 2012q3→2012q4 identity cutover.
 - Resolution: `tie_winners` step in `dedup._build_keep_list` — sum child-table row counts, then non-null DEMO field count, then `min(primaryid)` as final deterministic tiebreak.
 - **2,075 primaryids** appear under 2+ caseids. When such a primaryid wins for one case, a primaryid-only join leaks its row under the other case. Fix: keep relation carries `(caseid, primaryid)` pair; DEMO matches on both. Child tables still match on primaryid alone (pre-2013 tables lack caseid).
-- **60 primaryids** win max-caseversion for two different caseids simultaneously. Both can't survive without breaking primaryid as identity key. The `__conflict_rank` step in `dedup()` collapses on primaryid, dropping 60 cases (0.0003%). Logged at WARNING.
+- **Shared primaryids that win** max-caseversion for two different caseids simultaneously. Both can't survive without breaking primaryid as identity key. The `__conflict_rank` step in `dedup()` collapses on primaryid, dropping **1,842 cases (0.009%)**: `logs/deduped_reports.log` shows `Keep table: 20588497` → `Deduped demo: 20586655`. An earlier version of this entry said 60 cases; the current run doesn't reproduce that. The drop is only visible as the difference between those two log lines; no dedicated count or WARNING is logged.
+- **`__conflict_rank` has no final tiebreak** (found 2026-11-29). `dedup.py:179-182` orders only by `richness DESC`. When both rows under a shared primaryid have the same number of non-null DEMO fields, `ROW_NUMBER` picks one arbitrarily, so the surviving row (and its caseid) can differ between runs. Bounded by the 1,842 collapsed cases (0.009%); no effect on scores worth acting on. Fix: pending — add `caseid` as a second sort key.
 
 ### `drug_seq` is not unique within a case
 
@@ -349,6 +350,9 @@ Data quality issues discovered in FAERS/openFDA. Updated as we find them.
   - **Blood products and class-like terms:** `HUMAN RED BLOOD CELL` (6,748), `HUMAN PLATELET, ALLOGENIC` (3,335), `ANTIHEMOPHILIC FACTOR, PEGYLATED (MW 20000) HUMAN SEQUENCE RECOMBINANT` (3,472), `PENICILLIN` (5,767; G or V is unknown, so probably `non_specific`).
 - Fix: pending. Salts → our own salt-strip fallback (strip salt word, retry exact). Non-US drugs → identity fallback needed (planning chat). Codes, blood products → biologic granularity decision.
 - Piece-level view (2026-10-08, `int_piece_ingredients`): 3,368 of 10,478 distinct pieces (32%) have no RxNav match and take the `local:` fallback, but they cover only 490,742 piece-rows (0.62%). The unmatched set is a long tail: a third of the vocabulary, under 1% of the data.
+- Shipped consequence (2026-11-28, prod build): an unstripped salt becomes its own `local:` drug, split from its base IN, and is scored separately. `PANTOPRAZOLE MAGNESIUM` → `local:PANTOPRAZOLE MAGNESIUM` (103 signals) vs `PANTOPRAZOLE` / `PANTOPRAZOLE SODIUM` → `rxcui:40790`; `AZTREONAM LYSINE` → `local:AZTREONAM LYSINE` (143 signals) vs `AZTREONAM` → `rxcui:1272`. Each base drug loses those cases, and the salt shows up in search as a separate drug. Across all drugs with a `local:` piece: 161 drugs, 1,990 signals (salts and genuinely non-US drugs mixed).
+  - Correction to the non-US list above: `LOXOPROFEN` matches `rxcui:28908`; only `LOXOPROFEN SODIUM` (15,789 piece-rows) is `local:`, so loxoprofen is split the same way. Tiny as primary suspect (8 + 5 PS rows).
+  - Fix: 008 salt-strip (deferred to v1.1 per 013).
 
 ### Mangled non-ASCII characters in `drugname`
 
