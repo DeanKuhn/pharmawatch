@@ -51,7 +51,7 @@ flowchart LR
     F -.->|Parquet export| H[Power BI<br>report]
 ```
 
-## The hard parts
+## Challenges
 
 - **20 years of schema drift.** AEMS changed file names, column layouts, and delimiters
   several times, with broken rows along the way. The pipeline maps every era to one
