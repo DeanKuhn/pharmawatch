@@ -304,6 +304,81 @@ details table {
   margin-top: 0.75rem;
 }
 
+/* journey table of contents */
+html {
+  scroll-behavior: smooth;
+}
+
+section,
+h3 {
+  scroll-margin-top: 4.5rem;
+}
+
+.toc {
+  scroll-margin-top: 4.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+}
+
+.toc-title {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.toc ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.toc li {
+  margin: 0.2rem 0;
+}
+
+.toc details {
+  margin: 0;
+}
+
+.toc summary {
+  list-style: none;
+}
+
+.toc summary::-webkit-details-marker {
+  display: none;
+}
+
+.toc summary::before,
+.toc-plain::before {
+  content: "▸";
+  display: inline-block;
+  width: 1.5em;
+  color: var(--muted);
+}
+
+.toc details[open] > summary::before {
+  content: "▾";
+}
+
+.toc-plain::before {
+  visibility: hidden;
+}
+
+.toc details ul {
+  padding-left: 1.5em;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.toc details li {
+  font-size: 0.9rem;
+}
+
+.toc-back {
+  margin-top: 1.5rem;
+  font-size: 0.875rem;
+}
+
 /* methodology stats strip */
 .stat-strip {
   display: flex;

@@ -4,6 +4,47 @@
 
 <h1>One report's journey</h1>
 
+<nav class="toc" id="toc" aria-label="Contents">
+<p class="toc-title">Contents</p>
+<ul>
+  <li class="toc-plain"><a href="#ch0">What this site does</a></li>
+  <li class="toc-plain"><a href="#ch1">What AEMS is</a></li>
+  <li><details><summary><a href="#ch2">Getting the data</a></summary>
+    <ul>
+      <li><a href="#ch2-ingest">How PharmaWatch ingests the data</a></li>
+    </ul>
+  </details></li>
+  <li><details><summary><a href="#ch3">Duplicate case versions</a></summary>
+    <ul>
+      <li><a href="#ch3-versions">How multiple case versions are handled</a></li>
+    </ul>
+  </details></li>
+  <li><details><summary><a href="#ch4">Drug name normalization</a></summary>
+    <ul>
+      <li><a href="#ch4-examples">Real normalization examples</a></li>
+    </ul>
+  </details></li>
+  <li><details><summary><a href="#ch5">Scoring signals (IC025)</a></summary>
+    <ul>
+      <li><a href="#ch5-why-ic025">Why rank by IC025, not PRR</a></li>
+      <li><a href="#ch5-calc">How IC025 is calculated</a></li>
+    </ul>
+  </details></li>
+  <li><details><summary><a href="#ch6">Lawyer-inflated reports</a></summary>
+    <ul>
+      <li><a href="#ch6-ranitidine">Ranitidine case study</a></li>
+      <li><a href="#ch6-handling">How lawyer-inflated reports are handled</a></li>
+    </ul>
+  </details></li>
+  <li><details><summary><a href="#ch7">Reading the site</a></summary>
+    <ul>
+      <li><a href="#ch7-hood">Under the hood</a></li>
+      <li><a href="#ch7-stack">Stack &amp; stats</a></li>
+    </ul>
+  </details></li>
+</ul>
+</nav>
+
 <section id="ch0">
 <h2>This site ranks drug → reaction pairs that are reported together more than expected</h2>
 
@@ -14,6 +55,8 @@
 <p class="stat-sub">A signal is a hypothesis, not a finding. It says "look here," not "this drug causes this." Reports aren't verified, and nobody reports the times a drug worked fine.</p>
 
 <p>Example pair (drug → reaction): <b>hydrocodone/acetaminophen (Vicodin, Norco) → dependence</b>. The combination of hydrocodone and acetaminophen is the main suspect in 40,443 cases. If dependence were unrelated to it, we would expect only about 108 of those cases to report that reaction. Instead, 20,775 do. <a href="/drugs/2f3a89c7502409f60aadad5e13da4a50/signals/DEPENDENCE">See this pair's signal page →</a></p>
+
+<p class="toc-back"><a href="#toc">↑ Contents</a></p>
 </section>
 
 <section id="ch1">
@@ -97,6 +140,8 @@
   <li><code>drugname</code> is free text. <code>prod_ai</code> is the FDA's active-ingredient field. Turning these into one drug identity helps normalize many different drug brands carrying the same active ingredient.</li>
   <li>A consumer saw it (<code>occp_cod</code> CN), and the company Allergan sent in the report.</li>
 </ul>
+
+<p class="toc-back"><a href="#toc">↑ Contents</a></p>
 </section>
 
 <section id="ch2">
@@ -117,7 +162,7 @@ primaryid$drug_seq$role_cod$drugname$prod_ai
 </pre>
 </div>
 
-<h3>How PharmaWatch ingests the data</h3>
+<h3 id="ch2-ingest">How PharmaWatch ingests the data</h3>
 
 <ul>
   <li><b>Downloaded all 90 quarters</b> (2004Q1–2026Q2) from <code>fis.fda.gov</code> with <code>download.py</code>. At most one quarter's ZIP sits on disk at a time.</li>
@@ -145,6 +190,8 @@ primaryid$drug_seq$role_cod$drugname$prod_ai
 </div>
 
 <p><b>Why the quarterly files, not openFDA.</b> openFDA is trustworthy, but its cleaning is a black box. Starting from the FDA's own release means every step a report goes through is documented and deterministic. The full pipeline can be walked through from start to finish.</p>
+
+<p class="toc-back"><a href="#toc">↑ Contents</a></p>
 </section>
 
 <section id="ch3">
@@ -168,7 +215,7 @@ A case isn't filed once. When a manufacturer learns more, it sends a <b>follow-u
 
 <p>The FDA also <b>retracts</b> cases (duplicates, reports filed in error) and, since 2019Q1, publishes a deleted-case list in each ZIP.</p>
 
-<h3>How PharmaWatch handles multiple case versions</h3>
+<h3 id="ch3-versions">How PharmaWatch handles multiple case versions</h3>
 
 <ol>
   <li><b>Retracted cases removed</b> per quarter in <code>clean.py</code>, before merge and dedup. Retractions reach back 15+ years.</li>
@@ -189,6 +236,8 @@ A case isn't filed once. When a manufacturer learns more, it sends a <b>follow-u
 </table>
 
 <p class="stat-sub"><b>Engineering note:</b> each step is a DuckDB <b>temp table</b>, not one long CTE chain. Each step is materialized and row-counted in the log. Minutes instead of hours on this volume.</p>
+
+<p class="toc-back"><a href="#toc">↑ Contents</a></p>
 </section>
 
 <section id="ch4">
@@ -229,7 +278,7 @@ This particular row has an empty <code>prod_ai</code>, so step 3 comes from the 
 In the data, hydrocodone/acetaminophen arrives under <b>390 reported spellings</b> (Vicodin, Norco, "HYDROCODONE + APAP", …) and collapses to one identity: 40,443 primary-suspect cases, 150 signals. <a href="/drugs/2f3a89c7502409f60aadad5e13da4a50">See the drug page →</a>
 </p>
 
-<h3>Real drugname normalization examples used in PharmaWatch</h3>
+<h3 id="ch4-examples">Real drugname normalization examples used in PharmaWatch</h3>
 
 <div class="mess-grid">
   <div class="mess-card">
@@ -256,6 +305,8 @@ ELASOMERAN (Moderna)  30,859 rows
 <p><b>Match rate.</b> 97.8% of the 20.9M primary-suspect drug rows resolve fully to RxNorm. Counted by distinct drug instead of by row, the rate is much lower: <b>8,440 of 11,954 drugs (70.6%)</b> are all-RxNorm. The other 3,514 are a long tail of rare names, averaging to only ~8 reports each.</p>
 
 <p class="stat-sub">PharmaWatch's drugname normalization techniques are <b>not perfect</b>. For example, salt forms are lost in RxNorm matching. PharmaWatch also uses <b>normalized-string matching</b> in the RxNorm search, which has a small chance to falsely combine similarly-named drugs.</p>
+
+<p class="toc-back"><a href="#toc">↑ Contents</a></p>
 </section>
 
 <section id="ch5">
@@ -325,7 +376,7 @@ ELASOMERAN (Moderna)  30,859 rows
 
 <p><b>Where the formula comes from.</b> This is the shrinkage IC that the WHO Uppsala Monitoring Centre uses on VigiBase, the global equivalent of AEMS. The closed-form IC025 is from Norén, Hopstadius &amp; Bate (2013), and the IC itself from Bate et al. (1998).</p>
 
-<h3>Why rank by IC025, not PRR</h3>
+<h3 id="ch5-why-ic025">Why rank by IC025, not PRR</h3>
 
 <p>
 PRR (proportional reporting ratio) is the classic measure: <code>PRR = (a/(a+b)) / (c/(c+d))</code>, this drug's reaction share ÷ everyone else's. It has no shrinkage, so tiny counts explode it.
@@ -355,12 +406,14 @@ PRR (proportional reporting ratio) is the classic measure: <code>PRR = (a/(a+b))
 
 <p>Of the 2,849,232 pairs scored by PharmaWatch, <b>426,239 (15.0%)</b> have an IC025 > 0.</p>
 
-<h3>How PharmaWatch calculates IC025</h3>
+<h3 id="ch5-calc">How PharmaWatch calculates IC025</h3>
 
 <ul>
   <li><b>One SQL model for the 2×2</b> (<code>int_contingency</code>): count distinct cases per pair, per drug, per reaction, and overall, then derive b, c, and d by subtraction. Computed twice in the same pass, with and without lawyer reports.</li>
   <li><b>Scores in SQL</b> (<code>srv_signals</code>): E, IC, and IC025 are plain column expressions. No fitted model, so the scores are deterministic.</li>
 </ul>
+
+<p class="toc-back"><a href="#toc">↑ Contents</a></p>
 </section>
 
 <section id="ch6">
@@ -376,7 +429,7 @@ PRR (proportional reporting ratio) is the classic measure: <code>PRR = (a/(a+b))
 <b>Example: ranitidine (Zantac).</b> On September 13, 2019 the FDA announced it had found NDMA, a probable human carcinogen, in ranitidine. The federal cancer litigation was consolidated as MDL 2924 on February 6, 2020, and on April 1, 2020 the FDA asked for all ranitidine products to be pulled from the market. The reports followed.
 </p>
 
-<h3>Ranitidine hydrochloride → prostate cancer, cases per quarter</h3>
+<h3 id="ch6-ranitidine">Ranitidine hydrochloride → prostate cancer, cases per quarter</h3>
 
 <p>
 <span class="swatch nolw"></span> Other reporters &nbsp;
@@ -394,7 +447,7 @@ PRR (proportional reporting ratio) is the classic measure: <code>PRR = (a/(a+b))
 </div>
 <div class="axis"><span>{{ quarters[0].label }}</span><span>{{ quarters[-1].label }}</span></div>
 
-<h3>How PharmaWatch handles lawyer-inflated reports</h3>
+<h3 id="ch6-handling">How PharmaWatch handles lawyer-inflated reports</h3>
 
 <p><b>Flag, don't drop.</b> Dropping LW cases would throw away real reports. Instead, every pair is scored twice in the same pass (chapter 5's <code>int_contingency</code>), and three columns travel with every signal:</p>
 
@@ -421,6 +474,8 @@ PRR (proportional reporting ratio) is the classic measure: <code>PRR = (a/(a+b))
 <p><b>How many signals depend on lawyers: 1,934 of 426,239 (0.45%).</b> A signal counts as lawyer-dependent only if all three hold: IC025 &gt; 0 with LW reports, IC025 ≤ 0 without them, <i>and</i> at least 50% of its cases are LW.</p>
 
 <p><b>The limit of voluntary reporting.</b> The LW code only catches lawyers who file <b>as lawyers</b>. For ranitidine → prostate cancer, 30,915 of the 60,356 cases are not LW, yet the burst is obvious in the chart above.</p>
+
+<p class="toc-back"><a href="#toc">↑ Contents</a></p>
 </section>
 
 <section id="ch7">
@@ -434,7 +489,7 @@ PRR (proportional reporting ratio) is the classic measure: <code>PRR = (a/(a+b))
 
 <p>The <b>signal page</b> adds the IC itself, IC025 without lawyer reports, the cases-per-quarter chart (lawyer vs other, as in chapter 6), and a short "Before drawing conclusions" list.</p>
 
-<h3>Under the hood</h3>
+<h3 id="ch7-hood">Under the hood</h3>
 
 <ul>
   <li><b>Serving layer:</b> 3 tables copied out of the 10.9 GB warehouse into a 0.38 GB DuckDB file on a Hetzner server, opened read-only behind FastAPI + Jinja templates. No database server to run.</li>
@@ -474,7 +529,7 @@ erDiagram
   </pre>
 </div>
 
-<h3>Stack & stats</h3>
+<h3 id="ch7-stack">Stack & stats</h3>
 <div class="stat-strip">
   <div class="stat">
     <span class="stat-num">24.7M</span>
@@ -513,6 +568,8 @@ erDiagram
 <p>
 Stack: Python + DuckDB ingest → Parquet on R2 → dbt → DuckDB file → FastAPI on Hetzner.
 </p>
+
+<p class="toc-back"><a href="#toc">↑ Contents</a></p>
 </section>
 
 <script type="module">
