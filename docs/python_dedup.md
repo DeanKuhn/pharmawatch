@@ -83,9 +83,30 @@ con.execute(f"""
 
 **Why:** The raw files are never modified; the deduplicated tables are written as new files, so the raw landing stays an audit trail.
 
+## Step 5: validate, and stop if a check fails
+
+Five checks run on the output (one row per primaryid, one row per caseid, every case survives, max caseversion kept, no deleted cases), and any failure exits with a non-zero code.
+
+```python
+# Check 5, no deleted cases, passes if no_deleted_cases == 0
+no_deleted_cases = con.execute(f"""
+    SELECT count(*)
+    FROM read_parquet('{deduped_dir}/demo.parquet')
+    SEMI JOIN deleted USING (caseid)
+""").fetchall()[0][0]
+
+# ...
+failed = [r for r in results if not r[1]]
+if failed:
+    sys.exit(1)
+```
+
+**Why:** The FDA retracts cases (229,233 deleted caseids so far), and a hard stop means a bad dedup never reaches dbt or the live site.
+
 ## Design decisions
 
 - **DuckDB over Polars:** the first Polars version held all 7 tables in memory and was killed for running out of memory (OOM).
 - **Temp tables over a CTE chain:** materializing each step brought the runtime down from hours to minutes.
+- **Atomic publish:** the serving database is built as a `.tmp` file, its row counts are checked against prod, and then it is renamed into place, so the site never reads a half-written file.
 
-**Result:** 24,680,706 raw rows → 20,588,497 kept cases (19,992,545 untied + 595,952 tie winners).
+**Result:** 24,680,706 raw rows → 20,586,655 unique cases.
