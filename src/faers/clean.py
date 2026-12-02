@@ -87,7 +87,7 @@ def clean_parquet() -> None:
                 if before - after_nulls:
                     log.warning(f"Dropped {before - after_nulls} null-caseid rows")
 
-                rel = rel.filter("caseid NOT IN (SELECT caseid FROM deleted)")
+                rel = rel.join(con.table("deleted"), "caseid", how="anti")
                 after_deleted = rel.count("*").fetchall()[0][0]
                 if after_nulls - after_deleted:
                     log.info(f"Removed {after_nulls - after_deleted} deleted caseids")
