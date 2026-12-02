@@ -65,7 +65,6 @@ ic - 3.3 * pow((a + 0.5), (-0.5)) - 2 * pow((a + 0.5), (-1.5)) as ic025,
 
 ## Design decisions
 
-- **Four groupings plus arithmetic:** the whole table comes from four aggregations and subtraction, with no pair-by-pair self-joins.
 - **`count(distinct primaryid)`:** it counts patient cases, not rows, so a case listing the same drug at several doses counts once.
 - **Lawyer-reported cases computed alongside:** the `filter (where not is_lw)` columns produce a sensitivity version without lawyer-reported cases in the same scan, so the site can show when a signal depends on litigation reports.
 - **Primary-suspect drugs only:** the upstream `int_drug_reaction_pairs` counts only the drug the reporter named as the primary suspect, so concomitant medications don't inflate the counts.
