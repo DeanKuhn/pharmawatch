@@ -13,7 +13,7 @@ with pair_counts as (
 		identity_key,
 		reaction_pt,
 		count(distinct primaryid) as a,
-    count(distinct primaryid) filter (where not is_lw) as a_nolw
+        count(distinct primaryid) filter (where not is_lw) as a_nolw
 
 	from {{ ref('int_drug_reaction_pairs') }}
 

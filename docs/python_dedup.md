@@ -88,20 +88,18 @@ con.execute(f"""
 Five checks run on the output (one row per primaryid, one row per caseid, every case survives, max caseversion kept, no deleted cases), and any failure exits with a non-zero code.
 
 ```python
-# Check 5, no deleted cases, passes if no_deleted_cases == 0
-no_deleted_cases = con.execute(f"""
+# Check 4, max caseversion kept, passes if max_caseversion_kept == 0
+max_caseversion_kept = con.execute(f"""
     SELECT count(*)
-    FROM read_parquet('{deduped_dir}/demo.parquet')
-    SEMI JOIN deleted USING (caseid)
+    FROM read_parquet('{deduped_dir}/demo.parquet') d
+    JOIN (
+        SELECT caseid, MAX(COALESCE(TRY_CAST(caseversion AS BIGINT), 0)) as max_ver
+        FROM read_parquet('{merged_dir}/demo.parquet')
+        GROUP BY caseid
+    ) m USING (caseid)
+    WHERE COALESCE(TRY_CAST(d.caseversion AS BIGINT), 0) != max_ver
 """).fetchall()[0][0]
-
-# ...
-failed = [r for r in results if not r[1]]
-if failed:
-    sys.exit(1)
 ```
-
-**Why:** The FDA retracts cases (229,233 deleted caseids so far), and a hard stop means a bad dedup never reaches dbt or the live site.
 
 ## Design decisions
 
