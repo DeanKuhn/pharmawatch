@@ -105,6 +105,5 @@ max_caseversion_kept = con.execute(f"""
 
 - **DuckDB over Polars:** the first Polars version held all 7 tables in memory and was killed for running out of memory (OOM).
 - **Temp tables over a CTE chain:** materializing each step brought the runtime down from hours to minutes.
-- **Atomic publish:** the serving database is built as a `.tmp` file, its row counts are checked against prod, and then it is renamed into place, so the site never reads a half-written file.
 
 **Result:** 24,680,706 raw rows → 20,586,655 unique cases.
