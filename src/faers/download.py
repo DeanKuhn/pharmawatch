@@ -24,9 +24,15 @@ QUARTER_RE = re.compile(r"^\d{4}q[1-4]$", re.IGNORECASE)
 
 
 def download_quarter() -> None:
-    parser = argparse.ArgumentParser(description="Download FAERS quarterly reports.")
-    parser.add_argument("quarters", nargs="*", help="e.g. 2024q4 2020q1, default all")
-    parser.add_argument("--dest", default="data/raw", help="download destination")
+    parser = argparse.ArgumentParser(
+        description="Download FDA AEMS quarterly reports."
+    )
+    parser.add_argument(
+        "quarters", nargs="*", help="e.g. 2024q4 2020q1, default all"
+    )
+    parser.add_argument(
+        "--dest", default="data/raw", help="download destination"
+    )
     args = parser.parse_args()
 
     dest = Path(args.dest)
@@ -66,7 +72,10 @@ def download_quarter() -> None:
 
         try:
             with httpx.stream(
-                "GET", url, follow_redirects=True, timeout=httpx.Timeout(10, read=300)
+                "GET", 
+                url, 
+                follow_redirects=True, 
+                timeout=httpx.Timeout(10, read=300)
             ) as r:
                 r.raise_for_status()
                 with open(partial, "wb") as f:
