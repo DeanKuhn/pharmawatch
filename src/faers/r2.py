@@ -65,4 +65,3 @@ def download_parquet(key: str, config: R2Config) -> pl.DataFrame:
     return pl.read_parquet(
         f"s3://{config.bucket}/{key}", storage_options=storage_options(config)
     )
-
