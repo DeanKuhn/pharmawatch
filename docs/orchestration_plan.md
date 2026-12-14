@@ -20,6 +20,9 @@ bugs and robustness.
 
 ## 2. Decisions made
 
+- **2026-12-13: paused for v1.1 phase 1 (decision 015).** clean, merge, dedup and
+  validate move into dbt; Python gains one `land` stage. Resume audit/wiring after the
+  dbt parity check passes. See `docs/v1.1_plan.md`.
 - **Orchestrator: Dagster.** Asset model matches the pipeline (each stage produces
   data); quarterly partitions; `dagster-dbt` exposes each dbt model as an asset, so the
   RxNorm fetch can sit between dbt layers as a plain dependency; blocking asset checks
