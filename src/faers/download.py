@@ -9,15 +9,7 @@ from pathlib import Path
 import httpx
 
 log = logging.getLogger(__name__)
-log_path = Path("logs/download_reports.log")
-log_path.parent.mkdir(parents=True, exist_ok=True)
-logging.basicConfig(
-    level=logging.INFO,
-    handlers=[
-        logging.FileHandler(log_path),
-        logging.StreamHandler(),
-    ],
-)
+
 
 FAERS_URL = "https://fis.fda.gov/content/Exports/{prefix}{quarter}.zip"
 QUARTER_RE = re.compile(r"^\d{4}q[1-4]$", re.IGNORECASE)
@@ -28,7 +20,7 @@ def download_quarter() -> None:
         description="Download FDA AEMS quarterly reports."
     )
     parser.add_argument(
-        "quarters", nargs="*", help="e.g. 2024q4 2020q1, default all"
+        "quarters", nargs="*", help="e.g. 2024q4 2020q1, default all not in dest dir"
     )
     parser.add_argument(
         "--dest", default="data/raw", help="download destination"
@@ -99,4 +91,13 @@ def download_quarter() -> None:
 
 
 if __name__ == "__main__":
+    log_path = Path("logs/download_reports.log")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        handlers=[
+            logging.FileHandler(log_path),
+            logging.StreamHandler(),
+        ],
+    )
     download_quarter()
