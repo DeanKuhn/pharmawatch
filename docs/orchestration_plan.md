@@ -77,7 +77,7 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
 
 | Stage | File | Audited | Fixed | Wired |
 |---|---|---|---|---|
-| download | `src/faers/download.py` | [ ] | [ ] | [ ] |
+| download | `src/faers/download.py` | [x] | [ ] | [ ] |
 | parse | `src/faers/parse.py` (+ `schema.py`) | [ ] | [ ] | [ ] |
 | clean | `src/faers/clean.py` | [ ] | [ ] | [ ] |
 | merge | `src/faers/merge.py` | [ ] | [ ] | [ ] |
@@ -97,6 +97,75 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
 ### Findings
 
 (Per stage, added during audit.)
+
+**download** (audited 2026-12-14, v1.1 phase 1.1a; reviewed by Dean 2026-12-15)
+
+- *Fixed 2026-12-15:* logging moved under `__main__`; help text says default is every
+  quarter not in the dest dir. Deferred to 1.1b: return failures (exit status), zip check,
+  upload zip to R2 `faers/zips/`.
+
+- Import side effects: `logging.basicConfig` + `FileHandler` run at module import. When
+  Dagster or `main.py` imports several stages, only the first `basicConfig` takes effect.
+- No exit status: failures are logged but the function returns `None`, so a caller cannot
+  tell a failed run from a successful one.
+- The default quarter list runs through Q4 of the current year, so future quarters 404 and
+  are logged as failures on every run.
+- No check that the response is a zip (`zipfile.is_zipfile` before the rename). An HTML
+  error page served with 200 would be saved as `{Q}.zip` and skipped forever.
+- Good: `.part` then rename is already the temp-then-rename pattern.
+- `data/raw/` no longer exists locally (zips deleted after parsing). "Skip quarters already
+  done" in 1.1d has to key on `data/parquet/{Q}`, not on the zip.
+
+**parse** (audited 2026-12-14, v1.1 phase 1.1a; Dean reviewing)
+
+- *Fixed 2026-12-15 in `parse_table`:* logging moved under `__main__`; `claimed` set built
+  before the skip; blank lines dropped; trailing-`$` warning uses (year, q) ≥ 2012Q4, once
+  per file; split pieces checked ≤ expected+1; per-file counters + row-count check.
+  Still open: the items below from `parse_quarter` on.
+
+- Bug: the failure summary (old lines 236–241) is indented inside the `with zipfile` block
+  in the quarter loop. It reprints the accumulated failures after every quarter, prints the
+  heading once per item, reuses the name `quarter`, and never prints failures recorded
+  after the last successfully opened zip (e.g. a missing zip for the final quarter).
+- No exit status (same as download). A `ValueError` from `parse_table` aborts the whole
+  run, while a missing zip or table is only logged: two failure policies.
+- `deleted.parquet` is rewritten on every run (no `exists()` skip), unlike the 7 tables.
+  Breaks hard rule 1 in spirit; the hook may block it.
+- Table parquets are written directly to their final path. A crash mid-write leaves a file
+  that later runs skip as "already parsed". Needs temp-then-rename.
+- `out_dir.mkdir` runs before the zip-exists check, leaving empty quarter folders.
+- Era boundaries are written three ways: `quarter >= "2013Q1"` (string compare, and the
+  wrong boundary: the era flips at 2012Q4), `(year > 2019) or (...)` for the deleted list,
+  and tuple compares in `schema.py`. One helper should own it.
+- `_handle_edge_cases` split rule: fires only at ≥ 2× expected fields, which matches two
+  legacy records with trailing `$` joined by a lost newline (2e+1 fields). Sound for that
+  era; fired twice (2011Q3, 2011Q4 DRUG). Gap: the last chunk isn't re-checked, so a
+  leftover with too many fields would be silently truncated by `truncate_ragged_lines`.
+- Short lines (`actual < expected`) pass through silently and are padded with nulls. In a
+  CRLF file the CR/LF check catches embedded newlines, but an LF-only file would split a
+  record into two short rows with no warning.
+- `encoding="utf8-lossy"` replaces invalid bytes with U+FFFD without logging. Legacy files
+  may be Latin-1, which would affect drugnames. Not yet sized.
+- `KNOWN_FIXES` key reads `fields[0]` into `case_id`, but in legacy DEMO that field is ISR
+  (primaryid). Naming only.
+- `infer_schema=False` and `infer_schema_length=0` are redundant; keep one.
+- STAT/SIZE (2004–2012Q3) and `Thumbs.db` (2026Q1) warn as unrecognized members every
+  run. Harmless but noisy.
+
+**schema** (audited 2026-12-14, v1.1 phase 1.1a)
+
+- Bug: `QUARTER_RENAME` is keyed `"2012q4"`, but callers pass `"2012Q4"`, so the 2012Q4
+  renames never fire. `data/deduped` has both `outc_cod` and `outc_code` (170,476 OUTC
+  rows) and both `lot_num` and `lot_nbr`. `stg_outc` / `stg_drug` paper over it with
+  `coalesce`. No signal impact (outcomes and lot numbers don't feed IC). `mess_log.md`
+  says this is fixed; it isn't. Fix: compare quarter keys case-insensitively, then drop the
+  coalesces once landed data has a single column.
+- Checked across all 90 parsed quarters: after renaming, the column sets differ only where
+  FAERS really added or dropped columns (legacy `confid`/`image`/`death_dt`; 2014Q3
+  `age_grp`/`auth_num`/`lit_ref`/`prod_ai`/`drug_rec_act`; demo `reporter_country` from
+  2005Q3). No other missed renames.
+- `canonical_select_sql` returns DuckDB SQL. `land` can reuse `canonical_rename_map`
+  directly.
 
 ## 6. Carried over from `run_pipeline.py`
 
