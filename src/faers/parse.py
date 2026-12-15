@@ -10,15 +10,7 @@ from pathlib import Path
 import polars as pl
 
 log = logging.getLogger(__name__)
-log_path = Path("logs/parse_reports.log")
-log_path.parent.mkdir(parents=True, exist_ok=True)
-logging.basicConfig(
-    level=logging.INFO,
-    handlers=[
-        logging.FileHandler(log_path),
-        logging.StreamHandler(),
-    ],
-)
+
 
 QUARTER_RE = re.compile(r"^\d{4}q[1-4]$", re.IGNORECASE)
 KNOWN_FIXES = {
@@ -27,6 +19,7 @@ KNOWN_FIXES = {
 
 
 def parse_table(raw: bytes, table: str, quarter: str) -> pl.DataFrame:
+    # === CHECK LINE ENDINGS ===
     cr_count = raw.count(b"\r")
     if cr_count > 0:
         crlf_count = raw.count(b"\r\n")
@@ -37,34 +30,102 @@ def parse_table(raw: bytes, table: str, quarter: str) -> pl.DataFrame:
                 f"cr={cr_count} crlf={crlf_count} lf={lf_count}"
             )
 
+    # === SPLIT BY NEWLINES, lines IS A LIST OF RAW BYTES ===
     lines = raw.split(b"\n")
     header = lines[0]
     data_lines = lines[1:]
-    expected_fields = header.count(b"$") + 1
+    expected = header.count(b"$") + 1
+
+    # === COUNT EVERY KIND OF LINE, CHECKED AGAINST THE TABLE AT THE END ===
+    # split_lines: joined lines found, split_rows: records they became
+    counts = {
+        "blank": 0,
+        "normal": 0,
+        "short": 0,
+        "trailing": 0,
+        "split_lines": 0,
+        "split_rows": 0,
+        "fixed": 0,
+    }
 
     repaired_lines = []
     for line in data_lines:
+        # === SKIP BLANK LINES ===
         if not line or line == b"\r":
+            counts["blank"] += 1
+            continue
+
+        # === COUNT FIELDS, COMPARE WITH EXPECTED ===
+        fields = line.rstrip(b"\r").split(b"$")
+        actual = len(fields)
+        if actual == expected:
+            counts["normal"] += 1
             repaired_lines.append(line)
             continue
 
-        fields = line.rstrip(b"\r").split(b"$")
-        actual = len(fields)
-
-        if actual <= expected_fields:
+        # === SHORT LINE ===
+        # fewer fields than the header; polars pads the missing ones with null
+        if actual < expected:
+            counts["short"] += 1
             repaired_lines.append(line)
+            continue
 
-        elif actual == expected_fields + 1 and not fields[-1].strip():
-            if quarter >= "2013Q1":
-                log.warning(f"{table} {quarter}: unexpected trailing empty field")
+        # === LEGACY TRAILING $, COMMON OCCURRENCE ===
+        # warned about once per file after the loop, not per line
+        if actual == expected + 1 and not fields[-1].strip():
+            counts["trailing"] += 1
             repaired_lines.append(line)
+            continue
 
-        else:
-            repaired = _handle_edge_cases(fields, expected_fields, table, quarter)
-            repaired_lines.extend(repaired)
+        # === REPAIR 1, SPLIT MERGED RECORDS ===
+        records = []
+        i = 0
+        n = len(fields)
+        while n - i > expected:
+            remaining = n - i
+            if remaining >= 2 * expected:
+                records.append(fields[i : i + expected])
+                i += expected
+            elif remaining in (expected, expected + 1):
+                records.append(fields[i:])
+                i = n
+            else:
+                break
+        if i < n:
+            records.append(fields[i:])
+        if len(records) > 1:
+            # === CHECK EVERY SPLIT RECORD IS A VALID LENGTH ===
+            for record in records:
+                if len(record) > expected + 1:
+                    raise ValueError(
+                        f"{table} {quarter}: split record starting {record[0]!r} "
+                        f"has {len(record)} fields, expected {expected + 1}"
+                    )
+            counts["split_lines"] += 1
+            counts["split_rows"] += len(records)
+            repaired_lines.extend([b"$".join(r) + b"\r" for r in records])
+            continue
+
+        # === REPAIR 2, TRY FIXING EMBEDDED DELIMITER ===
+        first_field = fields[0].decode(errors="replace")
+        fix = KNOWN_FIXES.get((quarter.upper(), table, first_field))
+        if fix is not None:
+            i, j = fix
+            fields[i] = fields[i] + b"\xef\xbc\x84" + fields[j]
+            fields = fields[:j] + fields[j + 1 :]
+            counts["fixed"] += 1
+            repaired_lines.extend([b"$".join(fields) + b"\r"])
+            continue
+
+        # === FUTURE EDGE CASES GO HERE ===
+
+        # === NO REPAIR MATCHED ===
+        raise ValueError(
+            f"{table} {quarter}: line has {len(fields)} fields, "
+            f"expected {expected}, no repair matched"
+        )
 
     cleansed = header + b"\n" + b"\n".join(repaired_lines)
-
     df = pl.read_csv(
         io.BytesIO(cleansed),
         separator="$",
@@ -76,60 +137,33 @@ def parse_table(raw: bytes, table: str, quarter: str) -> pl.DataFrame:
     )
 
     df = df.rename({c: c.strip() for c in df.columns if c != c.strip()})
+
+    # === CHECK EVERY KEPT LINE BECAME EXACTLY ONE ROW ===
+    # splits add rows: one joined line counts as split_rows rows, not one
+    expected_rows = (
+        counts["normal"]
+        + counts["short"]
+        + counts["trailing"]
+        + counts["split_rows"]
+        + counts["fixed"]
+    )
+    if df.height != expected_rows:
+        raise ValueError(
+            f"{table} {quarter}: table has {df.height} rows, "
+            f"lines account for {expected_rows} {counts}"
+        )
+
+    # === ONE SUMMARY LINE PER FILE ===
+    log.info(f"{table} {quarter}: {df.height} rows {counts}")
+    if counts["trailing"] and (int(quarter[:4]), int(quarter[-1])) >= (2012, 4):
+        log.warning(
+            f"{table} {quarter}: {counts['trailing']} unexpected trailing empty fields"
+        )
     return df
 
 
-def _handle_edge_cases(fields, expected, table, quarter):
-    # First try splitting merged records
-    records = []
-    i = 0
-    n = len(fields)
-    while n - i > expected:
-        remaining = n - i
-        if remaining >= 2 * expected:
-            records.append(fields[i : i + expected])
-            i += expected
-        elif remaining in (expected, expected + 1):
-            records.append(fields[i:])
-            i = n
-        else:
-            break
-    if i < n:
-        records.append(fields[i:])
-    if len(records) > 1:
-        log.info(f"Split merged records in {quarter} {table}")
-        return [b"$".join(r) + b"\r" for r in records]
-
-    # Second, try fixing the embedded delimiter
-    case_id = fields[0].decode(errors="replace")
-    fix = KNOWN_FIXES.get((quarter.upper(), table, case_id))
-    if fix is not None:
-        i, j = fix
-        fields[i] = fields[i] + b"\xef\xbc\x84" + fields[j]
-        fields = fields[:j] + fields[j + 1 :]
-        log.info(f"Fixed embedded delimiter in {quarter} {table}")
-        return [b"$".join(fields) + b"\r"]
-
-    # Future edge cases would go here:
-
-    # Else:
-    raise ValueError(
-        f"{table} {quarter}: line has {len(fields)} fields "
-        f"expected {expected}, no repair matched"
-    )
-
-
-def _parse_deleted(raw: bytes) -> pl.DataFrame:
-    lines = raw.split(b"\n")
-    caseids = []
-    for line in lines:
-        val = line.strip()
-        if val:
-            caseids.append(val.decode(errors="replace"))
-    return pl.DataFrame({"caseid": caseids}).unique()
-
-
 def parse_quarter():
+    # === DEFINE WHAT QUARTERS TO PARSE, DEFAULT ALL IN data/raw NOT IN data/parquet ===
     parser = argparse.ArgumentParser(description="Parse downloaded FAERS reports.")
     parser.add_argument("quarters", nargs="*", help="e.g. 2024q4 2020q1")
     parser.add_argument(
@@ -140,6 +174,7 @@ def parse_quarter():
     )
     args = parser.parse_args()
 
+    # === CHECK IF DOWNLOAD DIR EXISTS AND WHICH REPORTS EXIST ===
     download_dir = Path(args.download_dir)
     if not download_dir.exists():
         log.error(
@@ -179,30 +214,57 @@ def parse_quarter():
         tables = ["DEMO", "DRUG", "REAC", "OUTC", "RPSR", "THER", "INDI"]
 
         with zipfile.ZipFile(zip_path) as zf:
+            claimed = set()
             for table in tables:
+                # === FIND TABLE MEMBERS ===
+                # FDA zip files can contain multiple files for the same table
+                # e.g. DEMO24Q1_1.txt and DEMO24Q1_2.txt
+                year_short = quarter[2:4]
+                quarter_code = quarter[-2:].upper()
+                pattern = re.compile(
+                    rf"{table}{year_short}{quarter_code}.*\.TXT", re.IGNORECASE
+                )
+                members = [m for m in zf.namelist() if pattern.search(m)]
+
+                # === CLAIM MEMBERS BEFORE ANY SKIP ===
+                claimed.update(members)
+
+                # === SKIP TABLES ALREADY PARSED ===
                 dest = out_dir / f"{table.lower()}.parquet"
                 if dest.exists():
                     log.info(f"Skipping {table} {quarter}, already parsed")
                     continue
 
-                members = _find_table_members(zf, table, quarter)
                 if not members:
                     failed_tables.setdefault(quarter, []).append(table)
                     continue
 
+                # === JOIN TOGETHER MEMBERS INTO ONE DF ===
                 frames = [parse_table(zf.read(m), table, quarter) for m in members]
                 df = pl.concat(frames) if len(frames) > 1 else frames[0]
                 df.write_parquet(dest)
                 log.info(f"Wrote {dest} ({df.height} rows)")
 
+            # === SEPARATE CHECK FOR DELETED TABLE, SPELLING VARIES ===
             deleted_members = [
                 m
                 for m in zf.namelist()
                 if "delet" in m.lower() and m.lower().endswith(".txt")
             ]
 
+            # frames is a list of DataFrames
+            frames = []
             if deleted_members:
-                frames = [_parse_deleted(zf.read(m)) for m in deleted_members]
+                for m in deleted_members:
+                    lines = zf.read(m).split(b"\n")
+                    caseids = []
+                    for line in lines:
+                        val = line.strip()
+                        if val:
+                            caseids.append(val.decode(errors="replace"))
+                    deleted_ids = pl.DataFrame({"caseid": caseids}).unique()
+                    frames.append(deleted_ids)
+
                 deleted_df = pl.concat(frames).unique()
                 deleted_dest = out_dir / "deleted.parquet"
                 deleted_df.write_parquet(deleted_dest)
@@ -217,11 +279,9 @@ def parse_quarter():
                         f"{quarter}: no deleted list found, expected from 2019Q1+"
                     )
 
-            claimed = set()
-            for table in tables:
-                claimed.update(_find_table_members(zf, table, quarter))
             claimed.update(deleted_members)
 
+            # === LOG UNEXPECTED TABLE NAMES ===
             unmatched = [
                 m
                 for m in zf.namelist()
@@ -241,12 +301,14 @@ def parse_quarter():
                 log.warning(f"    {quarter}: {table_list}")
 
 
-def _find_table_members(zf, table, quarter):
-    year_short = quarter[2:4]
-    quarter_code = quarter[-2:].upper()
-    pattern = re.compile(rf"{table}{year_short}{quarter_code}.*\.TXT", re.IGNORECASE)
-    return [m for m in zf.namelist() if pattern.search(m)]
-
-
 if __name__ == "__main__":
+    log_path = Path("logs/parse_reports.log")
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        handlers=[
+            logging.FileHandler(log_path),
+            logging.StreamHandler(),
+        ],
+    )
     parse_quarter()
