@@ -123,7 +123,8 @@ For the era-boundary column details, use the `faers-schema-eras` skill.
 ## Deploy
 
 Live at https://pharma.deanslist.dev on the Hetzner box (ssh alias `port`, user
-`bibba`, repo at `~/pharmawatch`).
+`bibba`, repo at `~/pharmawatch`). Only Dean logs in as bibba; Claude uses the
+read-only `hetzner-check` account (logs and service status only).
 
 ```
 browser -> :443 Caddy (TLS, /etc/caddy/Caddyfile) -> 127.0.0.1:8000 uvicorn (systemd: pharmawatch)
