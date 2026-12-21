@@ -1,0 +1,61 @@
+version: 2
+
+sources:
+  - name: faers
+    description: "FDA Adverse Event Monitoring System (AEMS, formerly FAERS) — deduped Parquet files from the PharmaWatch pipeline."
+    meta:
+      # default is local, with var use_r2 is r2
+      external_location: "{% if var('use_r2', false) %}https://pub-2ac3f030bdbe43bdac000ac58c79ba86.r2.dev/faers/canonical/{name}.parquet{% else %}../data/deduped/{name}.parquet{% endif %}"
+    tables:
+      - name: demo
+        description: ""
+        columns:
+          - name: primaryid
+            description: "Unique case identifier (post-2012)"
+          - name: caseid
+            description: "Legacy case identifier (pre-2012)"
+          - name: caseversion
+            description: "Report version number"
+          - name: event_dt
+            description: "Adverse event date (raw string, parsed in staging)"
+          - name: age
+            description: "Patient age (raw, unit in age_cod)"
+          - name: age_cod
+            description: "Age unit code (YR, DEC, MON, WK, DY, HR)"
+          - name: sex
+            description: "Patient sex (M, F, or null)"
+          - name: reporter_country
+            description: "Reporter's country code"
+      - name: drug
+        description: "Drugs involved in each case"
+        columns:
+          - name: primaryid
+            description: "Case identifier"
+          - name: drug_seq
+            description: "Drug sequence number within the case"
+          - name: role_cod
+            description: "Drug role (PS, SS, C, I)"
+          - name: drugname
+            description: "Drug name as reported"
+          - name: route
+            description: "Route of administration"
+      - name: reac
+        description: "Adverse reactions per case"
+        columns:
+          - name: primaryid
+            description: "Case identifier"
+          - name: pt
+            description: "MedDRA Preferred Term (renamed to reaction_pt in staging)"
+      - name: outc
+        description: "Case outcomes (death, hospitalization, etc.)"
+        columns:
+          - name: primaryid
+            description: "Case identifier"
+          - name: outc_cod
+            description: "Outcome code (DE, HO, LT, DS, CA, RI, OT)"
+      - name: indi
+        description: ""
+        # columns
+      - name: rpsr
+        description: ""
+        # columns
