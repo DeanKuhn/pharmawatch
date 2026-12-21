@@ -1,6 +1,6 @@
 ---
 name: faers-schema-eras
-description: Maps FAERS raw column names across schema eras (2004-present) to one canonical set, and documents where the era boundaries actually fall. Use when working on schema.py, dedup.py, parse.py, or any task involving FAERS column names, case identity columns, primaryid, caseid, caseversion, ISR, CASE, or FOLL_SEQ.
+description: Maps FAERS raw column names across schema eras (2004-present) to one canonical set, and documents where the era boundaries actually fall. Use when working on schema.py, parse.py, the clean or land step, dedup (Python or dbt), or any task involving FAERS column names, case identity columns, primaryid, caseid, caseversion, ISR, CASE, or FOLL_SEQ.
 ---
 
 # FAERS schema eras
@@ -17,17 +17,17 @@ coincides exactly with the filename-prefix cutover:
 
 The 2012q4 layout is unchanged through 2024q4.
 
-**Common error to avoid:** the boundary is at 2012q3 -> 2012q4, a mid-year boundary.
-An earlier pass placed it at 2013q1. That was wrong. Both the filename cutover and the
-identity-column rename land at the same point, and it is not a year boundary.
+The boundary is 2012q3 -> 2012q4, mid-year, not 2013q1. The filename cutover and the
+identity-column rename land at the same point.
 
-## The 2014q3 additions are not a second rename
+## The 2014q3 changes do not affect case identity
 
-2014q3 adds `SEX`, `AUTH_NUM`, `LIT_REF`, `AGE_GRP`, `PROD_AI`, and `DRUG_REC_ACT`.
+2014q3 renames `GNDR_COD` to `SEX` and adds `AUTH_NUM`, `LIT_REF`, `AGE_GRP`, `PROD_AI`,
+and `DRUG_REC_ACT`. `schema.py` maps `gndr_cod` to `sex` for every quarter before 2014q3,
+including 2012q4-2014q2, where the identity columns are already modern.
 
-These are extra descriptive columns layered on top of the already-modern identity
-schema. They do not affect case identity and must not be treated as a second
-identity-column boundary.
+These are descriptive columns. They must not be treated as a second identity-column
+boundary.
 
 ## Verification basis
 
@@ -39,31 +39,39 @@ encoding it. Do not infer era behavior from FDA documentation alone.
 
 ## Division of responsibility
 
-```
-parse.py    -> Parquet with raw, verbatim per-era column names (never normalized)
-schema.py   -> crosswalk: per-era raw names -> one canonical set
-dedup.py    -> consumes schema.py's canonical view, never raw per-era names
-load.py     -> consumes schema.py's canonical view, never raw per-era names
-```
+These hold before and after the v1.1 pipeline move:
 
-`parse.py` is deliberately dumb about eras. All era knowledge lives in `schema.py`.
-If you find yourself adding an era conditional to `parse.py`, that is the wrong file.
+- `parse.py` writes Parquet with raw, per-era column names. It never renames across eras.
+- `schema.py` is the only place that maps per-era names to the canonical set.
+- One Python step applies that crosswalk. Everything after it, dbt included, sees only
+  canonical names.
+
+If you find yourself adding era-specific column naming to `parse.py` or to a dbt model,
+that is the wrong file. Repairs to malformed lines do belong in `parse.py`, even when they
+apply to a single quarter.
+
+v1.1 changes which files do the work. Check `docs/v1.1_plan.md` section 1 and the code to
+see which chain is live before relying on a file name here:
+
+```
+v1.0:  parse.py -> clean.py (crosswalk + row drops) -> merge.py -> dedup.py -> load.py
+v1.1:  parse.py -> land (crosswalk + merge, every row kept) -> R2 -> dbt (row drops + dedup)
+```
 
 ## Dedup identity assumptions
 
-`keep_primaryids` and `apply_dedup` key purely on `primaryid`/`caseid`/`caseversion`,
-assumed globally unique across all of FAERS rather than per-quarter. Neither function
-references which quarter a row came from.
+Case-version dedup identifies cases purely by `primaryid`/`caseid`/`caseversion`, treated
+as global across all of FAERS rather than per-quarter. This applies to `dedup.py` and to
+the dbt models that replace it.
 
-This is what makes cross-quarter dedup free: the caller `pl.concat()`s DEMO (and each
-other table at filter time) across however many parsed quarters are on hand, then calls
-`dedup.py` unchanged.
+Dedup runs on all quarters merged together. A case's initial report and its follow-up
+routinely land in different quarterly extracts, so never group, partition, or filter
+case-version dedup by quarter.
 
-Do not add a quarter column, quarter parameter, or per-quarter grouping to these
-functions. A case's initial report and its follow-up routinely land in different
-quarterly extracts.
+The v1.1 landed files carry a `source_quarter` column. It records where a row came from
+and is not part of case identity.
 
 ## Related
 
-Per-quarter data quality horrors are logged in the README "mess log" with examples.
+Per-quarter data quality horrors are logged in `docs/mess_log.md` with examples.
 Check there before assuming a column anomaly is new.

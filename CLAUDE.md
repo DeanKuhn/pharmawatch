@@ -16,8 +16,11 @@ See `docs/decisions/` for architectural rationale.
 Dean writes the code. Claude reviews, explains, and catches problems. Do not
 implement unless explicitly asked. Default posture is reviewer, not author.
 
-- **Propose before acting** — describe what you'll do and get approval before
-  writing code or running commands.
+- **Propose before acting** — Dean writes the code, so describe what you'll do and
+  get approval before writing or editing files. Also get approval before commands
+  that are hard to undo or reach beyond this machine: deleting data, rebuilding the
+  prod DuckDB file, uploading to R2, pushing, deploying. Approval covers only the
+  actions and targets named. Read-only commands and tests don't need it.
 - **No code in chat** — use pseudocode to show structure/intent. Only paste real
   code when explicitly asked.
 - **Minimize shell output** — use --quiet, -q, or redirect where possible to
@@ -27,7 +30,7 @@ implement unless explicitly asked. Default posture is reviewer, not author.
 - **Worth-it check first** — size and signal determine priority. Before spending
   time on a data issue, state:
   1. Size: how many rows/cases it touches, and what share of the total.
-  2. Signal: whether it changes MVP output (PRR/ROR scores or which drugs surface).
+  2. Signal: whether it changes MVP output (IC/IC025 scores or which drugs surface).
   3. Small and no signal impact → log it in `docs/mess_log.md` and move on.
   Raise this unprompted if work drifts into something that fails the check.
 
@@ -44,8 +47,6 @@ When Dean asks for implementation help:
 - **Surgical changes.** Touch only what you must. Don't "improve" adjacent code,
   comments, or formatting. Match existing style. Remove imports/variables that
   your changes made unused; don't remove pre-existing dead code unless asked.
-- **Goal-driven execution.** Transform tasks into verifiable goals. For multi-step
-  tasks, state a brief plan with success criteria for each step.
 - **Show data shapes.** When code moves data between structures, show the concrete
   shape at each step rather than describing the transformation in prose.
 
