@@ -78,7 +78,7 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
 | Stage | File | Audited | Fixed | Wired |
 |---|---|---|---|---|
 | download | `src/faers/download.py` | [x] | [ ] | [ ] |
-| parse | `src/faers/parse.py` (+ `schema.py`) | [ ] | [ ] | [ ] |
+| parse | `src/faers/parse.py` (+ `schema.py`) | [x] | [ ] | [ ] |
 | clean | `src/faers/clean.py` | [ ] | [ ] | [ ] |
 | merge | `src/faers/merge.py` | [ ] | [ ] | [ ] |
 | dedup | `src/faers/dedup.py` | [ ] | [ ] | [ ] |
@@ -116,24 +116,27 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
 - `data/raw/` no longer exists locally (zips deleted after parsing). "Skip quarters already
   done" in 1.1d has to key on `data/parquet/{Q}`, not on the zip.
 
-**parse** (audited 2026-12-14, v1.1 phase 1.1a; Dean reviewing)
+**parse** (audited 2026-12-14, v1.1 phase 1.1a; reviewed by Dean 2026-12-25)
 
 - *Fixed 2026-12-15 in `parse_table`:* logging moved under `__main__`; `claimed` set built
   before the skip; blank lines dropped; trailing-`$` warning uses (year, q) ≥ 2012Q4, once
   per file; split pieces checked ≤ expected+1; per-file counters + row-count check.
-  Still open: the items below from `parse_quarter` on.
+- *Fixed 2026-12-25 in `parse_quarter`:* failure summary moved after the quarter loop;
+  `mkdir` after the zip check; temp-then-rename for all 8 files; existing `deleted.parquet`
+  skipped; member pattern anchored with `$`; redundant `infer_schema_length` dropped.
+  Items below marked *(fixed)* are kept for the record.
 
-- Bug: the failure summary (old lines 236–241) is indented inside the `with zipfile` block
+- *(fixed)* Bug: the failure summary (old lines 236–241) is indented inside the `with zipfile` block
   in the quarter loop. It reprints the accumulated failures after every quarter, prints the
   heading once per item, reuses the name `quarter`, and never prints failures recorded
   after the last successfully opened zip (e.g. a missing zip for the final quarter).
 - No exit status (same as download). A `ValueError` from `parse_table` aborts the whole
   run, while a missing zip or table is only logged: two failure policies.
-- `deleted.parquet` is rewritten on every run (no `exists()` skip), unlike the 7 tables.
+- *(fixed)* `deleted.parquet` is rewritten on every run (no `exists()` skip), unlike the 7 tables.
   Breaks hard rule 1 in spirit; the hook may block it.
-- Table parquets are written directly to their final path. A crash mid-write leaves a file
+- *(fixed)* Table parquets are written directly to their final path. A crash mid-write leaves a file
   that later runs skip as "already parsed". Needs temp-then-rename.
-- `out_dir.mkdir` runs before the zip-exists check, leaving empty quarter folders.
+- *(fixed)* `out_dir.mkdir` runs before the zip-exists check, leaving empty quarter folders.
 - Era boundaries are written three ways: `quarter >= "2013Q1"` (string compare, and the
   wrong boundary: the era flips at 2012Q4), `(year > 2019) or (...)` for the deleted list,
   and tuple compares in `schema.py`. One helper should own it.
@@ -148,7 +151,7 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
   may be Latin-1, which would affect drugnames. Not yet sized.
 - `KNOWN_FIXES` key reads `fields[0]` into `case_id`, but in legacy DEMO that field is ISR
   (primaryid). Naming only.
-- `infer_schema=False` and `infer_schema_length=0` are redundant; keep one.
+- *(fixed)* `infer_schema=False` and `infer_schema_length=0` are redundant; keep one.
 - STAT/SIZE (2004–2012Q3) and `Thumbs.db` (2026Q1) warn as unrecognized members every
   run. Harmless but noisy.
 
@@ -158,7 +161,7 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
   renames never fire. `data/deduped` has both `outc_cod` and `outc_code` (170,476 OUTC
   rows) and both `lot_num` and `lot_nbr`. `stg_outc` / `stg_drug` paper over it with
   `coalesce`. No signal impact (outcomes and lot numbers don't feed IC). `mess_log.md`
-  says this is fixed; it isn't. Fix: compare quarter keys case-insensitively, then drop the
+  corrected 2026-12-25. Fix (1.1c): compare quarter keys case-insensitively, then drop the
   coalesces once landed data has a single column.
 - Checked across all 90 parsed quarters: after renaming, the column sets differ only where
   FAERS really added or dropped columns (legacy `confid`/`image`/`death_dt`; 2014Q3

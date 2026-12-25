@@ -1,8 +1,11 @@
 """Raw $-delimited parsing edge cases (see docs/mess_log.md)."""
 
+import zipfile
+
+import polars as pl
 import pytest
 
-from faers.parse import parse_table
+from faers.parse import parse_quarter, parse_table
 
 
 def test_clean_file():
@@ -67,3 +70,123 @@ def test_unrepairable_row_raises():
     raw = b"primaryid$drugname$role_cod\r\n1$ASPIRIN$PS$X$Y\r\n"
     with pytest.raises(ValueError):
         parse_table(raw, "DRUG", "2015Q1")
+
+
+def test_short_line_is_padded_with_null():
+    raw = b"primaryid$drugname$role_cod\r\n1$ASPIRIN\r\n"
+    df = parse_table(raw, "DRUG", "2015Q1")
+    assert df.rows() == [("1", "ASPIRIN", None)]
+
+
+def test_blank_line_mid_file_is_dropped():
+    raw = b"primaryid$drugname\r\n1$ASPIRIN\r\n\r\n2$TYLENOL\r\n"
+    df = parse_table(raw, "DRUG", "2015Q1")
+    assert df["primaryid"].to_list() == ["1", "2"]
+
+
+def test_split_with_oversized_leftover_raises():
+    # 8 fields, 3 columns: splits into 3 + 5, and 5 is too long for one record
+    raw = b"primaryid$drugname$role_cod\r\n1$ASPIRIN$PS$2$TYLENOL$SS$X$Y\r\n"
+    with pytest.raises(ValueError, match="split record"):
+        parse_table(raw, "DRUG", "2015Q1")
+
+
+# === parse_quarter, run on small zips in tmp_path ===
+
+TABLES = ["DEMO", "DRUG", "REAC", "OUTC", "RPSR", "THER", "INDI"]
+
+
+def make_zip(tmp_path, quarter, extra=None):
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir(exist_ok=True)
+    with zipfile.ZipFile(raw_dir / f"{quarter}.zip", "w") as zf:
+        for table in TABLES:
+            zf.writestr(f"ascii/{table}{quarter[2:]}.txt", "primaryid$x\r\n1$a\r\n")
+        for name, text in (extra or {}).items():
+            zf.writestr(name, text)
+
+
+def run(tmp_path, monkeypatch, quarter):
+    # only place that knows parse_quarter reads the command line
+    raw_dir, out = tmp_path / "raw", tmp_path / "parquet"
+    raw_dir.mkdir(exist_ok=True)
+    argv = [
+        "parse",
+        quarter,
+        "--download_dir",
+        str(raw_dir),
+        "--parquet_dest",
+        str(out),
+    ]
+    monkeypatch.setattr("sys.argv", argv)
+    parse_quarter()
+    return out / quarter
+
+
+def test_missing_zip_is_reported_and_leaves_no_folder(tmp_path, monkeypatch, caplog):
+    out = run(tmp_path, monkeypatch, "2031Q1")
+    assert not out.exists()
+    assert "2031Q1: No zip file found" in caplog.text
+
+
+@pytest.mark.parametrize("name", ["demo", "deleted"])
+def test_crash_mid_write_is_redone_next_run(tmp_path, monkeypatch, name):
+    make_zip(tmp_path, "2024Q4", {"deleted/DELETE24Q4.txt": "11\r\n"})
+    real_write = pl.DataFrame.write_parquet
+
+    def crashing_write(self, dest):
+        if dest.name.startswith(name):
+            dest.write_bytes(b"partial")
+            raise RuntimeError("killed")
+        real_write(self, dest)
+
+    with monkeypatch.context() as m:
+        m.setattr(pl.DataFrame, "write_parquet", crashing_write)
+        with pytest.raises(RuntimeError):
+            run(tmp_path, m, "2024Q4")
+    dest = tmp_path / "parquet" / "2024Q4" / f"{name}.parquet"
+    assert not dest.exists()
+
+    run(tmp_path, monkeypatch, "2024Q4")
+    assert pl.read_parquet(dest).height == 1
+
+
+def test_existing_parquet_is_not_rewritten(tmp_path, monkeypatch):
+    make_zip(tmp_path, "2024Q4", {"deleted/DELETE24Q4.txt": "11\r\n"})
+    out = tmp_path / "parquet" / "2024Q4"
+    out.mkdir(parents=True)
+    for name in ["demo", "deleted"]:
+        (out / f"{name}.parquet").write_bytes(b"marker")
+
+    run(tmp_path, monkeypatch, "2024Q4")
+    assert (out / "demo.parquet").read_bytes() == b"marker"
+    assert (out / "deleted.parquet").read_bytes() == b"marker"
+    assert (out / "drug.parquet").exists()
+
+
+def test_deleted_list_is_distinct_across_members(tmp_path, monkeypatch):
+    extra = {
+        "deleted/DELETE24Q4_1.txt": "11\r\n12\r\n",
+        "deleted/DELETE24Q4_2.txt": "12\r\n13\r\n",
+    }
+    make_zip(tmp_path, "2024Q4", extra)
+    out = run(tmp_path, monkeypatch, "2024Q4")
+    df = pl.read_parquet(out / "deleted.parquet")
+    assert sorted(df["caseid"].to_list()) == ["11", "12", "13"]
+
+
+@pytest.mark.parametrize(("quarter", "warns"), [("2018Q4", False), ("2019Q1", True)])
+def test_missing_deleted_list_warns_from_2019q1(
+    tmp_path, monkeypatch, caplog, quarter, warns
+):
+    make_zip(tmp_path, quarter)
+    out = run(tmp_path, monkeypatch, quarter)
+    assert ("no deleted list found" in caplog.text) == warns
+    assert not (out / "deleted.parquet").exists()
+
+
+def test_member_must_end_in_txt(tmp_path, monkeypatch, caplog):
+    make_zip(tmp_path, "2024Q4", {"ascii/DEMO24Q4.TXT.bak": "primaryid$x\r\n9$z\r\n"})
+    out = run(tmp_path, monkeypatch, "2024Q4")
+    assert pl.read_parquet(out / "demo.parquet")["primaryid"].to_list() == ["1"]
+    assert "unrecognized zip members: ['ascii/DEMO24Q4.TXT.bak']" in caplog.text

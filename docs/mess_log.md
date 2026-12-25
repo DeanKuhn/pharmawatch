@@ -35,7 +35,9 @@ Data quality issues discovered in FAERS/openFDA. Updated as we find them.
 ### 2012q4: misspelled column names (DRUG, OUTC)
 
 - DRUG: `lot_nbr` instead of `lot_num`. OUTC: `outc_code` instead of `outc_cod`.
-- Only in 2012q4. Fix: `schema.py`'s `QUARTER_RENAME` dict, keyed by exact quarter string.
+- Only in 2012q4. **Not fixed yet** (found 2026-12-14; this entry used to say it was): `schema.py`'s `QUARTER_RENAME` is keyed `"2012q4"` but callers pass `"2012Q4"`, so the rename never runs.
+- Effect: `data/deduped` has both `outc_cod` and `outc_code` (170,476 OUTC rows), and both `lot_num` and `lot_nbr`. `stg_outc` and `stg_drug` cover for it with `coalesce`. No signal impact: outcomes and lot numbers don't feed IC.
+- Fix: pending in v1.1 phase 1.1c. Match the quarter key case-insensitively, then drop the coalesces once landed data has a single column.
 
 ### 2011q2: two DRUG records glued by missing CRLF
 
