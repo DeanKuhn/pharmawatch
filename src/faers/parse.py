@@ -4,6 +4,7 @@ import argparse
 import io
 import logging
 import re
+import sys
 import zipfile
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def parse_table(raw: bytes, table: str, quarter: str) -> pl.DataFrame:
         lf_count = raw.count(b"\n")
         if crlf_count != cr_count or crlf_count != lf_count:
             raise ValueError(
-                f"{table} {quarter}: bare \\r or \\n found - "
+                f"{table}: bare \\r or \\n found - "
                 f"cr={cr_count} crlf={crlf_count} lf={lf_count}"
             )
 
@@ -98,7 +99,7 @@ def parse_table(raw: bytes, table: str, quarter: str) -> pl.DataFrame:
             for record in records:
                 if len(record) > expected + 1:
                     raise ValueError(
-                        f"{table} {quarter}: split record starting {record[0]!r} "
+                        f"{table}: split record starting {record[0]!r} "
                         f"has {len(record)} fields, expected {expected + 1}"
                     )
             counts["split_lines"] += 1
@@ -121,7 +122,7 @@ def parse_table(raw: bytes, table: str, quarter: str) -> pl.DataFrame:
 
         # === NO REPAIR MATCHED ===
         raise ValueError(
-            f"{table} {quarter}: line has {len(fields)} fields, "
+            f"{table}: line has {len(fields)} fields, "
             f"expected {expected}, no repair matched"
         )
 
@@ -148,7 +149,7 @@ def parse_table(raw: bytes, table: str, quarter: str) -> pl.DataFrame:
     )
     if df.height != expected_rows:
         raise ValueError(
-            f"{table} {quarter}: table has {df.height} rows, "
+            f"{table}: table has {df.height} rows, "
             f"lines account for {expected_rows} {counts}"
         )
 
@@ -161,150 +162,139 @@ def parse_table(raw: bytes, table: str, quarter: str) -> pl.DataFrame:
     return df
 
 
-def parse_quarter():
-    # === DEFINE WHAT QUARTERS TO PARSE, DEFAULT ALL IN data/raw NOT IN data/parquet ===
-    parser = argparse.ArgumentParser(description="Parse downloaded FAERS reports.")
-    parser.add_argument("quarters", nargs="*", help="e.g. 2024q4 2020q1")
-    parser.add_argument(
-        "--download_dir", default="data/raw", help="location of downloaded reports"
-    )
-    parser.add_argument(
-        "--parquet_dest", default="data/parquet", help="location of parsed reports"
-    )
-    args = parser.parse_args()
+def parse_quarter(quarters, download_dir, parquet_dest):
+    if not quarters:
+        quarters = [p.stem for p in sorted(download_dir.glob("*.zip"))]
 
-    # === CHECK IF DOWNLOAD DIR EXISTS AND WHICH REPORTS EXIST ===
-    download_dir = Path(args.download_dir)
     if not download_dir.exists():
-        log.error(
+        raise FileNotFoundError(
             f"Cannot find where report downloads are kept, "
             f"attempted to look in {download_dir}"
         )
-        return
 
-    failed_quarters: dict[str, str] = {}
-    failed_tables: dict[str, list[str]] = {}
-
-    if not args.quarters:
-        quarters = [p.stem for p in sorted(download_dir.glob("*.zip"))]
-    else:
-        quarters = args.quarters
-    parquet_dest = Path(args.parquet_dest)
-
+    fails: dict[str, list[str]] = {}
     for quarter in quarters:
+        quarter = quarter.upper()
         if not QUARTER_RE.match(quarter):
             log.warning(f"Quarter {quarter} does not match regex validation.")
-            quarter = quarter.upper()
-            failed_quarters[quarter] = "Failed regex validation"
+            fails.setdefault(quarter, []).append("Failed regex validation")
             continue
 
-        quarter = quarter.upper()
         zip_path = download_dir / f"{quarter}.zip"
         if not zip_path.exists():
-            failed_quarters[quarter] = (
+            fails.setdefault(quarter, []).append(
                 f"No zip file found for {quarter} in {download_dir}"
             )
             continue
 
         out_dir = parquet_dest / quarter
-        out_dir.mkdir(parents=True, exist_ok=True)
-
         tables = ["DEMO", "DRUG", "REAC", "OUTC", "RPSR", "THER", "INDI"]
-
-        with zipfile.ZipFile(zip_path) as zf:
-            claimed = set()
-            for table in tables:
-                # === FIND TABLE MEMBERS ===
-                # FDA zip files can contain multiple files for the same table
-                # e.g. DEMO24Q1_1.txt and DEMO24Q1_2.txt
-                year_short = quarter[2:4]
-                quarter_code = quarter[-2:].upper()
-                pattern = re.compile(
-                    rf"{table}{year_short}{quarter_code}.*\.TXT$", re.IGNORECASE
-                )
-
-                members = [m for m in zf.namelist() if pattern.search(m)]
-                if not members:
-                    failed_tables.setdefault(quarter, []).append(table)
-                    continue
-
-                # update members before skipping any tables
-                claimed.update(members)
-
-                dest = out_dir / f"{table.lower()}.parquet"
-                if dest.exists():
-                    log.info(f"Skipping {table} {quarter}, already parsed")
-                    continue
-                part = out_dir / f"{table.lower()}.parquet.part"
-
-                # === JOIN TOGETHER MEMBERS INTO ONE DF ===
-                frames = [parse_table(zf.read(m), table, quarter) for m in members]
-                df = pl.concat(frames) if len(frames) > 1 else frames[0]
-                df.write_parquet(part)
-                part.replace(dest)
-                log.info(f"Wrote {dest} ({df.height} rows)")
-
-            # === SEPARATE CHECK FOR DELETED TABLE, SPELLING VARIES ===
-            deleted_dest = out_dir / "deleted.parquet"
-            deleted_part = out_dir / "deleted.parquet.part"
-
-            # find deleted members, add them to claimed
-            deleted_members = [
-                m
-                for m in zf.namelist()
-                if "delet" in m.lower() and m.lower().endswith(".txt")
-            ]
-            claimed.update(deleted_members)
-
-            year = int(quarter[:4])
-            if not deleted_members:
-                if year >= 2019:
-                    log.warning(
-                        f"{quarter}: no deleted list found, expected from 2019Q1+"
-                    )
-            elif deleted_dest.exists():
-                log.info(f"Skipping deleted {quarter}, already parsed")
-            else:
-                # frames is a list of DataFrames
-                frames = []
-                if deleted_members:
-                    for m in deleted_members:
-                        lines = zf.read(m).split(b"\n")
-                        caseids = []
-                        for line in lines:
-                            val = line.strip()
-                            if val:
-                                caseids.append(val.decode(errors="replace"))
-                        deleted_ids = pl.DataFrame({"caseid": caseids})
-                        frames.append(deleted_ids)
-
-                    deleted_df = pl.concat(frames).unique()
-                    deleted_df.write_parquet(deleted_part)
-                    deleted_part.replace(deleted_dest)
-                    log.info(
-                        f"Wrote {deleted_dest} ({deleted_df.height} retracted caseids)"
+        try:
+            with zipfile.ZipFile(zip_path) as zf:
+                out_dir.mkdir(parents=True, exist_ok=True)
+                claimed = set()
+                for table in tables:
+                    # === FIND TABLE MEMBERS ===
+                    # FDA zip files can contain multiple files for the same table
+                    # e.g. DEMO24Q1_1.txt and DEMO24Q1_2.txt
+                    year_short = quarter[2:4]
+                    quarter_code = quarter[-2:].upper()
+                    pattern = re.compile(
+                        rf"{table}{year_short}{quarter_code}.*\.TXT$", re.IGNORECASE
                     )
 
-            # === LOG UNEXPECTED TABLE NAMES ===
-            unmatched = [
-                m
-                for m in zf.namelist()
-                if m not in claimed
-                and not m.endswith("/")
-                and not m.lower().endswith((".pdf", ".doc", ".docx"))
-            ]
+                    members = [m for m in zf.namelist() if pattern.search(m)]
+                    if not members:
+                        fails.setdefault(quarter, []).append(
+                            f"{table}: no members found"
+                        )
+                        continue
+                    claimed.update(members)
 
-            if unmatched:
-                log.warning(f"{quarter}: unrecognized zip members: {unmatched}")
+                    dest = out_dir / f"{table.lower()}.parquet"
+                    if dest.exists():
+                        log.info(f"Skipping {table} {quarter}, already parsed")
+                        continue
+                    part = out_dir / f"{table.lower()}.parquet.part"
 
-    if failed_quarters:
-        log.warning("Quarters failed to parse:")
-        for q, reason in failed_quarters.items():
-            log.warning(f"    {q}: {reason}")
-    if failed_tables:
-        log.warning("Tables failed to parse:")
-        for q, table_list in failed_tables.items():
-            log.warning(f"    {q}: {table_list}")
+                    # === JOIN TOGETHER MEMBERS INTO ONE DF ===
+                    try:
+                        frames = [
+                            parse_table(zf.read(m), table, quarter)
+                            for m in members
+                        ]
+                    except ValueError as e:
+                        fails.setdefault(quarter, []).append(str(e))
+                        continue
+                    df = pl.concat(frames) if len(frames) > 1 else frames[0]
+                    df.write_parquet(part)
+                    part.replace(dest)
+                    log.info(f"Wrote {dest} ({df.height} rows)")
+
+                # === SEPARATE CHECK FOR DELETED TABLE, SPELLING VARIES ===
+                deleted_dest = out_dir / "deleted.parquet"
+                deleted_part = out_dir / "deleted.parquet.part"
+                deleted_members = [
+                    m
+                    for m in zf.namelist()
+                    if "delet" in m.lower() and m.lower().endswith(".txt")
+                ]
+                claimed.update(deleted_members)
+
+                year = int(quarter[:4])
+                if not deleted_members:
+                    if year >= 2019:
+                        log.warning(
+                            f"{quarter}: no deleted list found, expected from 2019Q1+"
+                        )
+                        fails.setdefault(quarter, []).append(
+                            "DELETED: no deleted list found, expected from 2019Q1+"
+                        )        
+                elif deleted_dest.exists():
+                    log.info(f"Skipping deleted {quarter}, already parsed")
+                else:
+                    # frames is a list of DataFrames
+                    frames = []            
+                    if deleted_members:
+                        for m in deleted_members:
+                            lines = zf.read(m).split(b"\n")
+                            caseids = []
+                            for line in lines:
+                                val = line.strip()
+                                if val:
+                                    caseids.append(val.decode(errors="replace"))
+                            deleted_ids = pl.DataFrame({"caseid": caseids})
+                            frames.append(deleted_ids)
+
+                        deleted_df = pl.concat(frames).unique()
+                        deleted_df.write_parquet(deleted_part)
+                        deleted_part.replace(deleted_dest)
+                        log.info(
+                            f"Wrote {deleted_dest} "
+                            f"({deleted_df.height} retracted caseids)"
+                        )
+
+                # === LOG UNEXPECTED TABLE NAMES ===
+                unmatched = [
+                    m
+                    for m in zf.namelist()
+                    if m not in claimed
+                    and not m.endswith("/")
+                    and not m.lower().endswith((".pdf", ".doc", ".docx"))
+                ]
+
+                if unmatched:
+                    log.warning(f"{quarter}: unrecognized zip members: {unmatched}")
+        except zipfile.BadZipFile as e:
+            fails.setdefault(quarter, []).append(
+                f"Corrupt zip, delete and re-download: {e}"
+            )
+    if fails:
+        log.warning("=== Failures in quarters and table parsing ===")
+        for value, reasons in fails.items():
+            for reason in reasons:
+                log.warning(f"    {value}: {reason}")
+    return fails
 
 
 if __name__ == "__main__":
@@ -317,4 +307,22 @@ if __name__ == "__main__":
             logging.StreamHandler(),
         ],
     )
-    parse_quarter()
+    # === DEFINE WHAT QUARTERS TO PARSE ===
+    # === DEFAULT ALL IN data/raw NOT IN data/parquet ===
+    parser = argparse.ArgumentParser(description="Parse downloaded AEMS reports.")
+    parser.add_argument("quarters", nargs="*", help="e.g. 2024q4 2020q1")
+    parser.add_argument(
+        "--download_dir", default="data/raw", help="location of downloaded reports"
+    )
+    parser.add_argument(
+        "--parquet_dest", default="data/parquet", help="location of parsed reports"
+    )
+    args = parser.parse_args()
+
+    quarters = args.quarters
+    download_dir = Path(args.download_dir)
+    parquet_dest = Path(args.parquet_dest)
+
+    fails = parse_quarter(quarters, download_dir, parquet_dest)
+    if fails:
+        sys.exit(1)
