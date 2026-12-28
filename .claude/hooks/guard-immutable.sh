@@ -13,8 +13,8 @@ if [ -z "$FILE" ]; then
 fi
 
 case "$FILE" in
-  *data/raw/*|*data/parquet/*|*data/json/*)
-    echo "Blocked by hard rule 1: $FILE is in an immutable zone. Raw downloads and parsed Parquet are read-only once written. Write derived output somewhere else." >&2
+  *data/raw/*|*data/parquet/*|*data/landed/*|*data/json/*)
+    echo "Blocked by hard rule 1: $FILE is in an immutable zone. Raw downloads and parsed or landed Parquet are read-only once written. Write derived output somewhere else." >&2
     exit 2
     ;;
   *.env)
