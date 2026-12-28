@@ -107,19 +107,9 @@ def make_zip(tmp_path, quarter, extra=None):
 
 
 def run(tmp_path, monkeypatch, quarter):
-    # only place that knows parse_quarter reads the command line
     raw_dir, out = tmp_path / "raw", tmp_path / "parquet"
     raw_dir.mkdir(exist_ok=True)
-    argv = [
-        "parse",
-        quarter,
-        "--download_dir",
-        str(raw_dir),
-        "--parquet_dest",
-        str(out),
-    ]
-    monkeypatch.setattr("sys.argv", argv)
-    parse_quarter()
+    parse_quarter([quarter], raw_dir, out)
     return out / quarter
 
 
@@ -190,3 +180,22 @@ def test_member_must_end_in_txt(tmp_path, monkeypatch, caplog):
     out = run(tmp_path, monkeypatch, "2024Q4")
     assert pl.read_parquet(out / "demo.parquet")["primaryid"].to_list() == ["1"]
     assert "unrecognized zip members: ['ascii/DEMO24Q4.TXT.bak']" in caplog.text
+
+
+def test_bad_table_is_recorded_and_others_still_written(tmp_path):
+    # DRUG has one row with 4 fields for 3 columns
+    raw_dir = tmp_path / "raw"
+    raw_dir.mkdir()
+    with zipfile.ZipFile(raw_dir / "2018Q4.zip", "w") as zf:
+        for table in TABLES:
+            row = "1$a$b$c" if table == "DRUG" else "1$a"
+            header = "primaryid$x$y" if table == "DRUG" else "primaryid$x"
+            zf.writestr(f"ascii/{table}18Q4.txt", f"{header}\r\n{row}\r\n")
+
+    fails = parse_quarter(["2018Q4"], raw_dir, tmp_path / "parquet")
+
+    assert list(fails) == ["2018Q4"]
+    assert len(fails["2018Q4"]) == 1
+    assert fails["2018Q4"][0].startswith("DRUG: ")
+    written = {p.stem for p in (tmp_path / "parquet" / "2018Q4").iterdir()}
+    assert written == {"demo", "reac", "outc", "rpsr", "ther", "indi"}
