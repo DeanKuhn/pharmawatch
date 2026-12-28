@@ -29,7 +29,7 @@ IDENTITY_RENAME: dict[str, dict[str, str]] = {
 DESCRIPTIVE_RENAME: dict[str, dict[str, str]] = {"demo": {"GNDR_COD": "sex"}}
 
 QUARTER_RENAME: dict[str, dict[str, dict[str, str]]] = {
-    "2012q4": {"drug": {"lot_nbr": "lot_num"}, "outc": {"outc_code": "outc_cod"}}
+    "2012Q4": {"drug": {"lot_nbr": "lot_num"}, "outc": {"outc_code": "outc_cod"}}
 }
 
 

@@ -24,6 +24,6 @@ def test_modern_quarter_needs_no_renames():
 
 
 def test_2012q4_misspelled_columns():
-    # One-off typos in 2012q4: outc_code, lot_nbr
-    assert canonical_rename_map("outc", "2012q4")["outc_code"] == "outc_cod"
-    assert canonical_rename_map("drug", "2012q4")["lot_nbr"] == "lot_num"
+    # One-off typos in 2012Q4: outc_code, lot_nbr
+    assert canonical_rename_map("outc", "2012Q4")["outc_code"] == "outc_cod"
+    assert canonical_rename_map("drug", "2012Q4")["lot_nbr"] == "lot_num"
