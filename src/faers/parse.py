@@ -10,6 +10,8 @@ from pathlib import Path
 
 import polars as pl
 
+from faers.schema import canonical_rename_map
+
 log = logging.getLogger(__name__)
 
 
@@ -187,13 +189,12 @@ def parse_quarter(quarters, download_dir, parquet_dest):
             )
             continue
 
-        out_dir = parquet_dest / quarter
         tables = ["DEMO", "DRUG", "REAC", "OUTC", "RPSR", "THER", "INDI"]
         try:
             with zipfile.ZipFile(zip_path) as zf:
-                out_dir.mkdir(parents=True, exist_ok=True)
                 claimed = set()
                 for table in tables:
+                    (parquet_dest / table.lower()).mkdir(parents=True, exist_ok=True)
                     # === FIND TABLE MEMBERS ===
                     # FDA zip files can contain multiple files for the same table
                     # e.g. DEMO24Q1_1.txt and DEMO24Q1_2.txt
@@ -211,11 +212,11 @@ def parse_quarter(quarters, download_dir, parquet_dest):
                         continue
                     claimed.update(members)
 
-                    dest = out_dir / f"{table.lower()}.parquet"
+                    dest = parquet_dest / table.lower() / f"{quarter}.parquet"
                     if dest.exists():
                         log.info(f"Skipping {table} {quarter}, already parsed")
                         continue
-                    part = out_dir / f"{table.lower()}.parquet.part"
+                    part = dest.with_suffix(".part")
 
                     # === JOIN TOGETHER MEMBERS INTO ONE DF ===
                     try:
@@ -227,13 +228,24 @@ def parse_quarter(quarters, download_dir, parquet_dest):
                         fails.setdefault(quarter, []).append(str(e))
                         continue
                     df = pl.concat(frames) if len(frames) > 1 else frames[0]
+                    df = df.rename(lambda col: col.lower())
+                    renames = canonical_rename_map(table.lower(), quarter)
+                    rename = {
+                        old.lower(): new for old, new 
+                        in renames.items()
+                    }
+                    df = df.rename(rename)
+                    df = df.with_columns(
+                        pl.lit(quarter).alias("source_quarter")
+                    )
                     df.write_parquet(part)
                     part.replace(dest)
                     log.info(f"Wrote {dest} ({df.height} rows)")
 
                 # === SEPARATE CHECK FOR DELETED TABLE, SPELLING VARIES ===
-                deleted_dest = out_dir / "deleted.parquet"
-                deleted_part = out_dir / "deleted.parquet.part"
+                (parquet_dest / "deleted").mkdir(parents=True, exist_ok=True)
+                deleted_dest = parquet_dest / "deleted" / f"{quarter}.parquet"
+                deleted_part = deleted_dest.with_suffix(".part")
                 deleted_members = [
                     m
                     for m in zf.namelist()
@@ -267,6 +279,9 @@ def parse_quarter(quarters, download_dir, parquet_dest):
                             frames.append(deleted_ids)
 
                         deleted_df = pl.concat(frames).unique()
+                        deleted_df = deleted_df.with_columns(
+                            pl.lit(quarter).alias("source_quarter")
+                        )
                         deleted_df.write_parquet(deleted_part)
                         deleted_part.replace(deleted_dest)
                         log.info(
@@ -298,7 +313,7 @@ def parse_quarter(quarters, download_dir, parquet_dest):
 
 
 if __name__ == "__main__":
-    log_path = Path("logs/parse_reports.log")
+    log_path = Path("logs/land_reports.log")
     log_path.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,
@@ -307,15 +322,13 @@ if __name__ == "__main__":
             logging.StreamHandler(),
         ],
     )
-    # === DEFINE WHAT QUARTERS TO PARSE ===
-    # === DEFAULT ALL IN data/raw NOT IN data/parquet ===
     parser = argparse.ArgumentParser(description="Parse downloaded AEMS reports.")
     parser.add_argument("quarters", nargs="*", help="e.g. 2024q4 2020q1")
     parser.add_argument(
         "--download_dir", default="data/raw", help="location of downloaded reports"
     )
     parser.add_argument(
-        "--parquet_dest", default="data/parquet", help="location of parsed reports"
+        "--parquet_dest", default="data/landed", help="location of parsed reports"
     )
     args = parser.parse_args()
 
