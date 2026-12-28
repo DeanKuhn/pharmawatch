@@ -77,8 +77,8 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
 
 | Stage | File | Audited | Fixed | Wired |
 |---|---|---|---|---|
-| download | `src/faers/download.py` | [x] | [ ] | [ ] |
-| parse | `src/faers/parse.py` (+ `schema.py`) | [x] | [ ] | [ ] |
+| download | `src/faers/download.py` | [x] | [x] | [ ] |
+| parse | `src/faers/parse.py` (+ `schema.py`) | [x] | [x] | [ ] |
 | clean | `src/faers/clean.py` | [ ] | [ ] | [ ] |
 | merge | `src/faers/merge.py` | [ ] | [ ] | [ ] |
 | dedup | `src/faers/dedup.py` | [ ] | [ ] | [ ] |
@@ -101,16 +101,19 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
 **download** (audited 2026-12-14, v1.1 phase 1.1a; reviewed by Dean 2026-12-15)
 
 - *Fixed 2026-12-15:* logging moved under `__main__`; help text says default is every
-  quarter not in the dest dir. Deferred to 1.1b: return failures (exit status), zip check,
-  upload zip to R2 `faers/zips/`.
+  quarter not in the dest dir.
+- *Fixed 2026-12-27 (1.1b):* plain function that returns failures, exit 1 from `__main__`;
+  zip check before the rename; default list stops at the last ended quarter. Tests in
+  `tests/test_download.py`. R2 zip upload moved to v1.1 plan 1.2.
+  Items below marked *(fixed)* are kept for the record.
 
 - Import side effects: `logging.basicConfig` + `FileHandler` run at module import. When
   Dagster or `main.py` imports several stages, only the first `basicConfig` takes effect.
-- No exit status: failures are logged but the function returns `None`, so a caller cannot
+- *(fixed)* No exit status: failures are logged but the function returns `None`, so a caller cannot
   tell a failed run from a successful one.
-- The default quarter list runs through Q4 of the current year, so future quarters 404 and
+- *(fixed)* The default quarter list runs through Q4 of the current year, so future quarters 404 and
   are logged as failures on every run.
-- No check that the response is a zip (`zipfile.is_zipfile` before the rename). An HTML
+- *(fixed)* No check that the response is a zip (`zipfile.is_zipfile` before the rename). An HTML
   error page served with 200 would be saved as `{Q}.zip` and skipped forever.
 - Good: `.part` then rename is already the temp-then-rename pattern.
 - `data/raw/` no longer exists locally (zips deleted after parsing). "Skip quarters already
@@ -124,13 +127,16 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
 - *Fixed 2026-12-25 in `parse_quarter`:* failure summary moved after the quarter loop;
   `mkdir` after the zip check; temp-then-rename for all 8 files; existing `deleted.parquet`
   skipped; member pattern anchored with `$`; redundant `infer_schema_length` dropped.
-  Items below marked *(fixed)* are kept for the record.
+- *Fixed 2026-12-27 (1.1b):* plain function that returns failures, exit 1 from `__main__`;
+  one failure policy (see v1.1 plan 1.1b); corrupt zips recorded; missing deleted list from
+  2019Q1 on is a failure; missing `download_dir` raises.
+  Items below marked *(fixed)* are kept for the record. Unmarked ones are still open.
 
 - *(fixed)* Bug: the failure summary (old lines 236–241) is indented inside the `with zipfile` block
   in the quarter loop. It reprints the accumulated failures after every quarter, prints the
   heading once per item, reuses the name `quarter`, and never prints failures recorded
   after the last successfully opened zip (e.g. a missing zip for the final quarter).
-- No exit status (same as download). A `ValueError` from `parse_table` aborts the whole
+- *(fixed)* No exit status (same as download). A `ValueError` from `parse_table` aborts the whole
   run, while a missing zip or table is only logged: two failure policies.
 - *(fixed)* `deleted.parquet` is rewritten on every run (no `exists()` skip), unlike the 7 tables.
   Breaks hard rule 1 in spirit; the hook may block it.
@@ -157,12 +163,12 @@ Columns: audited / fixes applied / wired in as asset. Findings go under each sta
 
 **schema** (audited 2026-12-14, v1.1 phase 1.1a)
 
-- Bug: `QUARTER_RENAME` is keyed `"2012q4"`, but callers pass `"2012Q4"`, so the 2012Q4
+- *(fixed 2026-12-27)* Bug: `QUARTER_RENAME` is keyed `"2012q4"`, but callers pass `"2012Q4"`, so the 2012Q4
   renames never fire. `data/deduped` has both `outc_cod` and `outc_code` (170,476 OUTC
   rows) and both `lot_num` and `lot_nbr`. `stg_outc` / `stg_drug` paper over it with
   `coalesce`. No signal impact (outcomes and lot numbers don't feed IC). `mess_log.md`
-  corrected 2026-12-25. Fix (1.1c): compare quarter keys case-insensitively, then drop the
-  coalesces once landed data has a single column.
+  corrected 2026-12-25. Key changed to `"2012Q4"`. Still to do: drop the coalesces once
+  landed data has a single column (existing files keep both columns).
 - Checked across all 90 parsed quarters: after renaming, the column sets differ only where
   FAERS really added or dropped columns (legacy `confid`/`image`/`death_dt`; 2014Q3
   `age_grp`/`auth_num`/`lit_ref`/`prod_ai`/`drug_rec_act`; demo `reporter_country` from
