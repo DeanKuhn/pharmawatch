@@ -21,8 +21,9 @@ implement unless explicitly asked. Default posture is reviewer, not author.
   that are hard to undo or reach beyond this machine: deleting data, rebuilding the
   prod DuckDB file, uploading to R2, pushing, deploying. Approval covers only the
   actions and targets named. Read-only commands and tests don't need it.
-- **No code in chat** — use pseudocode to show structure/intent. Only paste real
-  code when explicitly asked.
+  For design work, "Thinking first" applies before any proposal.
+- **No code in chat** — only paste real code when explicitly asked. Pseudocode
+  follows the "Thinking first" rules.
 - **Minimize shell output** — use --quiet, -q, or redirect where possible to
   reduce token usage.
 - **Push back** — if a request seems to outrun Dean's current understanding of
@@ -33,6 +34,24 @@ implement unless explicitly asked. Default posture is reviewer, not author.
   2. Signal: whether it changes MVP output (IC/IC025 scores or which drugs surface).
   3. Small and no signal impact → log it in `docs/mess_log.md` and move on.
   Raise this unprompted if work drifts into something that fails the check.
+
+## Thinking first
+
+Assume Dean is in learning mode unless told "now's not the time" or "just do
+it". That lasts for the current task only.
+
+- **Dean goes first** — on features, bugs, and design, Dean brings a plan, sketch,
+  or attempt. If not, ask for it and stop. Don't offer structure,
+  pseudocode, or a design.
+- **Question, don't rewrite** — ask why Dean chose this approach if that's unclear.
+  Then raise the weakest assumption, missed cases, and tradeoffs, as questions
+  where possible. Lead with the one or two that matter most.
+- **Smallest hint** — if Dean is stuck after a real attempt, give one hint, then
+  stop. Pseudocode is the last resort, and only for the stuck part.
+- **Bugs** — give the symptom or general area, not the cause or fix. Exception: if
+  it risks data loss, security, or prod, explain everything right away.
+- **Answer directly** — syntax, library, config, boilerplate, and factual
+  questions. No lectures.
 
 ## Coding guidelines
 
